@@ -82,12 +82,29 @@ function autoCheck(text) {
   return neq ? !same(vals[0], vals[1]) : vals.every((v) => same(v, vals[vals.length - 1]));
 }
 
+// Every scene speaks in sentences: say[k] is spoken while element k appears (board step k, bullet k, step k...).
+// Older/short answers that only have "narration" are split into sentences.
+function normalizeSay(s) {
+  if (!s || typeof s !== 'object') return;
+  if (Array.isArray(s.say)) s.say = s.say.map((x) => String(x || '').trim()).filter(Boolean);
+  if (!Array.isArray(s.say) || !s.say.length) {
+    const t = String(s.narration || '').trim();
+    s.say = t ? (t.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [t]).map((x) => x.trim()).filter(Boolean) : [];
+  }
+  s.narration = s.say.join(' ');
+  if (s.type === 'board' && s.say.length) { // a step can only start on a sentence
+    const last = s.say.length - 1;
+    for (const x of [...(s.shapes || []), ...(s.lines || [])]) if (x && Number(x.step) > last) x.step = last;
+  }
+}
+
 function validate(lesson, minScenes = 12) {
   const errors = [];
   const scenes = lesson.scenes;
+  for (const s of scenes || []) normalizeSay(s);
   // a title card only needs to be read out: give it a narration if the model left it short
   for (const s of scenes || []) {
-    if (s?.type === 'title' && (!s.narration || s.narration.split(/\s+/).length < 5)) s.narration = [s.title, s.subtitle].filter(Boolean).join('. ') + '.';
+    if (s?.type === 'title' && (!s.narration || s.narration.split(/\s+/).length < 5)) { s.narration = [s.title, s.subtitle].filter(Boolean).join('. ') + '.'; s.say = [s.narration]; }
   }
   if (!Array.isArray(scenes) || scenes.length < minScenes) errors.push(`need at least ${minScenes} scenes`);
   if (minScenes >= 5 && Array.isArray(scenes)) {
@@ -114,17 +131,26 @@ function validate(lesson, minScenes = 12) {
       } catch (e) { errors.push(`${at}: ${e.message}`); }
     }
     if (s.type === 'steps' && !(s.checks || []).length) errors.push(`${at}: steps scene needs "checks" for every calculation`);
+    if (s.type === 'board' && Array.isArray(s.say)) {
+      // what the teacher says must match the screen: every number spoken must be visible in this scene
+      const screen = JSON.stringify([s.lines, s.shapes, s.heading]).replace(/\s+/g, '');
+      const said = (s.say.join(' ').match(/\d+(?:[.,]\d+)?(?!\s*-?\s*(?:c[iıuü]|ci|cı|cu|cü)\b)/g) || []).filter((n) => !/^(0|1)$/.test(n));
+      const missing = [...new Set(said)].filter((n) => !screen.includes(n.replace(',', '.')) && !screen.includes(n));
+      if (missing.length) errors.push(`${at}: the teacher says ${missing.join(', ')} but it is not on the board - show it in a line/label or don't say it`);
+    }
     if (s.type === 'board') {
+      if (Array.isArray(s.shapes)) s.shapes = s.shapes.filter((x) => x && typeof x === 'object' && x.kind); // drop empty/garbled shapes
+      if (Array.isArray(s.lines)) s.lines = s.lines.filter((x) => x && typeof x.text === 'string' && x.text.trim());
       const shapes = Array.isArray(s.shapes) ? s.shapes : [];
       if (!shapes.length || shapes.length > 18) errors.push(`${at}: board needs 1-18 shapes`);
       const ids = new Set(shapes.map((x) => x.id));
       const KINDS = ['circle', 'sector', 'segment', 'arc', 'polygon', 'rect', 'line', 'arrow', 'rightangle', 'graph', 'text', 'point', 'atom',
-        'figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform'];
+        'figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform', 'counter'];
       shapes.forEach((x) => { if (!KINDS.includes(x.kind)) errors.push(`${at}: unknown shape kind ${x.kind}`); });
       (s.lines || []).forEach((l, li) => {
         for (const m of String(l.text || '').matchAll(/\[([\w-]+)\]/g)) if (!ids.has(m[1])) errors.push(`${at}: line ${li} uses [${m[1]}] but no shape has that id`);
         // any line that states a computed number must prove it
-        if (/[=≈≠]\s*[-−]?\s*\d/.test(l.text || '') || /!=/.test(l.text || '')) {
+        if (!/\{\w+\}/.test(l.text || '') && (/[=≈≠]\s*[-−]?\s*\d/.test(l.text || '') || /!=/.test(l.text || ''))) {
           const auto = l.check ? null : autoCheck(l.text);
           if (auto === true) return;
           if (auto === false) { errors.push(`${at}: line ${li} "${l.text}" is arithmetically wrong`); return; }
@@ -163,7 +189,12 @@ function repair(lesson, minScenes) {
   return !validate(lesson, minScenes).length;
 }
 
-const SCHEMA = `Scene types (use the fields exactly; every scene ALSO has "narration" = what the teacher says, in Azerbaijani):
+const SCHEMA = `Every scene ALSO has "say": ["sentence 1", "sentence 2", ...] = what the teacher says, in Azerbaijani, sentence by sentence.
+  The video is cut to the voice: sentence k is spoken EXACTLY while element k appears on screen:
+    board -> sentence k explains step k (so use steps 0,1,2... = one step per sentence); explain -> bullet k; summary -> point k;
+    steps -> say[0] = the problem, say[k] = steps[k-1], last = the answer; title/formula/other types -> 1-3 sentences.
+  Write numbers as digits (12, 3.5) and say ONLY numbers that are visible in that scene, in the same moment they appear.
+Scene types (use the fields exactly):
 - {"type":"title","title":"...","subtitle":"..."}  (second scene only, right after the hook)
 - {"type":"explain","heading":"...","bullets":["short line", ...max 4]}
 - {"type":"formula","heading":"...","formula":"v = s / t","note":"what each letter means"}
@@ -191,11 +222,20 @@ const SCHEMA = `Scene types (use the fields exactly; every scene ALSO has "narra
       bar{x,y,w,h,value,label,fill} (grows up from y; value written on top) | coin{x,y} (drops in) | ball{x,x2,y,r,r2,seconds} (rolls from x to x2 and grows)
       Examples: physics speed = figure running along a path with "v = 5 m/s"; force = figure "push" + arrow; math word problem = figures
       buying/sharing things; growth = bars. Put the ground at y=85 and keep figures on it (feet y = ground y).
+    MOTION (the picture must ALWAYS be moving - this is what keeps students watching):
+      - any number field can be KEYFRAMES that the shape glides through after it is drawn: "cx":[20,80], "r":[5,20,12], "to":[0,360]
+        (a sector filling up), "rotate":[0,720] with "ox","oy" = pivot (spinning wheel, clock hand, pendulum), "scale":[1,1.5,1].
+      - polygon "morph":[[[x,y],...same number of points...], ...] = the shape changes into another shape (cut & rearrange proofs).
+      - scene "params":{"a":[1,2,0.5],"h":[0,3,-2]} glide over the whole scene; a graph "fn":"a*(x-h)^2" uses them, and a line
+        "h = {h}  a = {a}" shows the LIVE values (like a slider moving). Great for functions, speed/time, proportions.
+      - counter{x,y,from,to,prefix,suffix,decimals,seconds} = a number that ticks up live (counting, measuring, money, speed).
+      - "animUntil": step when the keyframe motion should be finished (default: end of scene).
+    Scene option "theme":"paper" = light paper-and-shadow look (real objects: wheels, scales, blocks); default is the dark board.
     Optional on every shape: "color" and "fill" (white, yellow, orange, teal, green, blue, purple, red, pink, gray), "step" (when it appears, 0,1,2...),
       "until" (step when it disappears), "move":{"dx":30,"dy":0,"delay":1,"seconds":2} (slides it: moving car/ball in physics).
     lines = equations written under/next to the drawing, appearing at their "step". Inside "text", [id] puts a SMALL COPY OF THAT SHAPE
       as a symbol, e.g. "[seg] = [sec] − [tri] = 16π − 32". Every line with "= number" or "≈ number" MUST have "check" (expr may use pi, sqrt, ^).
-    Use 4-8 steps: the picture builds up step by step while the teacher talks. Steps are spread evenly over the narration.
+    Use 4-8 steps = 4-8 sentences in "say": the picture builds up exactly with the teacher's sentences. Keep something moving (figures walk, bars grow, balls roll).
 - {"type":"reaction","heading":"...","equation":"2H2 + O2 -> 2H2O","note":"..."}  CHEMISTRY ONLY: code draws the real atoms, breaks the
     bonds and flies each atom into the product molecules. Must be balanced (code checks). Keep coefficients small (total atoms <= 40).`;
 
@@ -228,24 +268,50 @@ function run(cmd, args, opts = {}) {
 
 export let voiceUsed = '';
 async function renderScenes(scenes, composition, work, tag, title, grade) {
-  let parts = [];
+  for (const sc of scenes) normalizeSay(sc);
+  // 1) one audio clip per SENTENCE
+  const sentences = []; // {scene, k, text}
+  scenes.forEach((sc, i) => (sc.say.length ? sc.say : ['...']).forEach((text, k) => sentences.push({ scene: i, k, text })));
+  let clips;
   try {
-    const v = await teacherVoice(scenes, work, tag);
-    parts = v.wavs;
+    const v = await teacherVoice(sentences.map((x) => x.text), work, tag);
+    clips = v.wavs;
     voiceUsed = `Gemini (${v.model})`;
   } catch (e) {
     console.warn(`   [voice] Gemini teacher voice unavailable (${e.message.slice(0, 200)}) - using Edge`);
-    for (const [i, sc] of scenes.entries()) {
-      const mp3 = path.join(work, `${tag}-vo-${i}.mp3`);
-      const provider = await synthesize(sc.narration, mp3, { voice: VOICE, rate: '-8%' });
-      const wav = path.join(work, `${tag}-vo-${i}.wav`);
-      await ffmpeg(['-i', mp3, '-af', 'apad=pad_dur=0.6', '-ar', '24000', '-ac', '1', wav]);
-      parts.push(wav);
+    clips = [];
+    for (const [j, x] of sentences.entries()) {
+      const mp3 = path.join(work, `${tag}-s${j}.mp3`);
+      const provider = await synthesize(x.text, mp3, { voice: VOICE, rate: '-8%' });
+      const wav = path.join(work, `${tag}-s${j}.wav`);
+      await ffmpeg(['-i', mp3, '-ar', '24000', '-ac', '1', wav]);
+      clips.push(wav);
       voiceUsed = provider === 'edge' ? 'Edge (Babək)' : provider;
     }
   }
-  console.log(`   -> voice: ${voiceUsed}`);
-  for (const [i, sc] of scenes.entries()) sc.seconds = await probeDuration(parts[i]);
+  console.log(`   -> voice: ${voiceUsed} (${sentences.length} sentences)`);
+  // 2) montage: a scene = its sentences with a short breath between them; beats = when each sentence starts
+  const parts = [];
+  for (const [i, sc] of scenes.entries()) {
+    const mine = sentences.map((x, j) => ({ ...x, j })).filter((x) => x.scene === i);
+    const beats = []; let t = 0.25; // a quarter second before the first word: the picture appears first
+    const pieces = [];
+    for (const [n, x] of mine.entries()) {
+      beats.push(Number(t.toFixed(3)));
+      const gap = n === mine.length - 1 ? 0.7 : 0.35;
+      const piece = path.join(work, `${tag}-p${x.j}.wav`);
+      await ffmpeg(['-i', clips[x.j], '-af', `adelay=${n === 0 ? 250 : 0}|${n === 0 ? 250 : 0},apad=pad_dur=${gap}`, '-ar', '24000', '-ac', '1', piece]);
+      t += (await probeDuration(clips[x.j])) + gap;
+      pieces.push(piece);
+    }
+    const lst = path.join(work, `${tag}-scene${i}.txt`);
+    await writeFile(lst, pieces.map((x) => `file '${x.replaceAll('\\', '/')}'`).join('\n'));
+    const wav = path.join(work, `${tag}-vo-${i}.wav`);
+    await ffmpeg(['-f', 'concat', '-safe', '0', '-i', lst, '-ar', '24000', '-ac', '1', wav]);
+    sc.beats = beats;
+    sc.seconds = await probeDuration(wav);
+    parts.push(wav);
+  }
   const list = path.join(work, `${tag}-vo.txt`);
   await writeFile(list, parts.map((x) => `file '${x.replaceAll('\\', '/')}'`).join('\n'));
   const voice = path.join(work, `${tag}-voice.m4a`);
@@ -262,7 +328,15 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
 }
 
 const lessonRules = (grade) => `- Bütün mətn ədəbi Azərbaycan dilində, sadə və aydın, şagirdə "sən" deyə müraciət. ${grade}-ci sinif səviyyəsi.
-- HƏR səhnənin "narration" sahəsi MÜTLƏQ olsun: 30-70 söz, müəllimin dediyi tam cümlələr (hook 12-25 söz). Narration ekrandakını izah etsin, "niyə belə edirik" desin, gündəlik həyatdan misal gətirsin.
+- HƏR səhnənin "say" massivi MÜTLƏQ olsun: 3-7 cümlə, cəmi 30-70 söz (hook 12-25 söz). Cümlə k ekranda element k görünəndə deyilir: cümlə ekrandakını izah etsin, "niyə belə edirik" desin, gündəlik həyatdan misal gətirsin.
+- Danışıqdakı hər rəqəm həmin anda ekranda da görünsün (eyni rəqəm!).
+- ƏSAS OLAN MÜƏLLİMİN İZAHIDIR: hər səhnədə müəllim mövzunu sadə, ətraflı, addım-addım, mehriban dillə izah edir (niyə belədir, necə edilir, harada lazımdır).
+- GÖZ YADDAŞI: hər cümlənin yanında ekranda MƏHZ o cümlədə deyilən şey görünsün və hərəkət etsin: deyilən fiqur çəkilir/parlayır,
+  deyilən rəqəm və açar söz həmin anda yazılır, deyilən hərəkət (bölmək, toplamaq, qaçmaq, birləşmək) animasiya ilə baş verir.
+  Səs ilə şəkil üst-üstə düşür: cümlə k = addım k. Şəkil danışıqdan qabağa getməsin, geri qalmasın.
+- Açar sözləri və nəticələri lövhədə qısa yaz (1-4 söz, rəqəm, düstur) ki, şagird həm eşitsin, həm görsün. Uzun mətn yazma.
+- Ekranda həmişə yumşaq hərəkət olsun (keyframe, move, counter, params, morph), amma diqqəti izahdan yayındırmasın.
+- Hər 3-4 səhnədən bir şagirdə qısa sual ver və cavabı animasiya ilə göstər.
 - Rəqəmlərdə SƏHV OLMAMALIDIR. Kiçik, rahat rəqəmlər seç. Ekran mətni qısa olsun (sətirdə 8 sözə qədər).
 - Gündəlik həyat misallarını, məsələ şərtlərini, hərəkəti və qüvvəni ÇÖP ADAM fiqurları ilə (figure, ground, stairs, bar, coin, ball) canlandır.
 - Dərslikdən mətn köçürmə, öz izahını və öz nümunələrini yaz.
@@ -280,6 +354,7 @@ async function writeLesson(topic, grade, prev) {
 ${process.env.FEEDBACK ? `Sahibin əvvəlki versiya haqqında qeydi (mütləq tətbiq et): ${process.env.FEEDBACK}\\n` : ''}Plan qaydaları:
 - 16-20 səhnə. 1-ci səhnə HOOK (type "board": təəccüblü sual/məsələ şəkillə, "Salam" yox). 2-ci səhnə "title". Sonuncu "summary".
 - Ardıcıllıq: hook -> title -> anlayış (şəkillə) -> qayda/düstur -> 3-4 həll olunmuş nümunə (asandan çətinə, hər biri "board") -> tipik səhv -> "Özün yoxla" sualı və həlli -> summary. Hook-dakı sualın cavabını dərsin içində ver.
+- Hər səhnənin idea-sı: müəllim nəyi izah edir VƏ ekranda bu izaha uyğun nə hərəkət edir/dəyişir/böyüyür yaz (məs. təkər yuvarlanır və keçdiyi yol sayğacda artır; parabola h dəyişdikcə sağa-sola sürüşür; kvadrat 4 hissəyə kəsilib düzbucaqlıya çevrilir).
 - Ən azı 2 səhnə gündəlik həyatdan kiçik hekayə olsun: çöp adam fiqurları ilə "board" (adam qaçır, alır, bölür, itələyir, pilləkən qalxır).
 - Səhnələrin ən azı 60%-i animasiya: board, reaction (yalnız kimya), factor, gcdlcm, fraction, numberline, chart, molar (yalnız kimya). "explain" ən çox 3 dəfə, ardıcıl iki "explain" olmasın.
 Mövcud tiplər: ${TYPES.join(', ')}
