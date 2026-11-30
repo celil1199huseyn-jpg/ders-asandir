@@ -1,0 +1,77 @@
+name: Finance Secrets short
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic: { description: 'Mövzu (boş = özü seçir)', default: '' }
+      brief: { description: 'Qeydlər', default: '' }
+      feedback: { description: 'Sahibin düzəlişi', default: '' }
+      parent: { description: 'Rədd edilən videonun id-si', default: '' }
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finance
+  cancel-in-progress: false
+
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sistem paketləri
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-dejavu-core libnss3 libgbm1 libxkbcommon0 libatk-bridge2.0-0 || true
+          sudo apt-get install -y -qq libasound2t64 libcups2t64 || sudo apt-get install -y -qq libasound2 libcups2 || true
+      - name: npm install
+        run: npm install --no-audit --no-fund
+      - name: Remotion brauzeri
+        run: npx remotion browser ensure
+      - name: Short hazırla
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          FIN_TOPIC: ${{ inputs.topic }}
+          VIDEO_BRIEF: ${{ inputs.brief }}
+          FEEDBACK: ${{ inputs.feedback }}
+          PARENT_JOB: ${{ inputs.parent }}
+          REMOTION_DIR: ${{ github.workspace }}
+          REMOTION_CONCURRENCY: '4'
+          LESSON_OUT_DIR: out/lessons
+          FIN_HISTORY: data/finance-history.json
+          LESSON_TTS_VOICE: Charon
+          LESSON_TTS_STYLE: 'A deep, calm, confident American male narrator for a cinematic motivational finance short. Slow, warm, powerful delivery with natural dramatic pauses. Never robotic.'
+        run: |
+          set +e
+          node pipeline/finance.js 2>&1 | tee fin.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            msg=$(grep -vE '^\s*$' fin.log | tail -n 25 | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Short hazirlanmadi::${msg}"
+          fi
+          exit $code
+      - name: Videonu yüklə
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view lessons >/dev/null 2>&1 || gh release create lessons -t "Dərs videoları" -n "Bot bunları götürüb Telegram-a göndərir və sonra silir." || true
+          sleep 2
+          gh release upload lessons out/lessons/*.mp4 out/lessons/*.jpg --clobber
+          gh release upload lessons out/lessons/*.json --clobber
+      - name: Tarixçəni yadda saxla
+        run: |
+          git config user.name "ders-bot"
+          git config user.email "ders-bot@users.noreply.github.com"
+          git add data
+          git commit -m "finance history" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep $((i * 5))
+          done
