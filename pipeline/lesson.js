@@ -5,7 +5,7 @@
 // in code before anything is rendered (and the on-screen math in Remotion is
 // computed by code, not by AI). Voice: Edge az-AZ neural. Video: Remotion.
 import 'dotenv/config';
-import { writeLessonScene, installScenes } from './gen-scenes.js';
+import { writeLessonScene, installScenes, reviewScenes, selectThumbnail } from './gen-scenes.js';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile, rm, mkdtemp, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { completeJSON } from './lib/llm.js';
 import { synthesize } from './lib/tts.js';
-import { ffmpeg, probeDuration } from './lib/ffmpeg.js';
+import { ffmpeg, probeDuration, probeMedia } from './lib/ffmpeg.js';
 import { teacherVoice } from './lib/teacherVoice.js';
 
 const SUBJECT = process.argv[2] || process.env.LESSON_SUBJECT || 'Riyaziyyat';
@@ -268,6 +268,7 @@ function run(cmd, args, opts = {}) {
 }
 
 export let voiceUsed = '';
+export let animUsed = '';
 async function renderScenes(scenes, composition, work, tag, title, grade) {
   for (const sc of scenes) normalizeSay(sc);
   // 1) one audio clip per SENTENCE
@@ -327,7 +328,57 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
       } catch (e) { console.warn(`   [free] scene ${i + 1}: ${String(e.message).slice(0, 100)} - classic drawing`); }
     }
     await installScenes(REMOTION_DIR, codes);
+    // Render a real preview and inspect sampled frames from across the lesson, including classic scenes.
+    if (process.env.LESSON_REVIEW !== '0') {
+      try {
+        const qq = (x) => (process.platform === 'win32' ? `"${x}"` : x);
+        const pprops = path.join(work, `${tag}-pprops.json`); const preview = path.join(work, `${tag}-preview.mp4`);
+        const renderPreview = async () => {
+          await writeFile(pprops, JSON.stringify({ subject: SUBJECT, grade, title, scenes }));
+          await run('npx', ['remotion', 'render', 'src/index.jsx', composition, qq(preview), `--props=${qq(pprops)}`, '--scale=0.5', `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
+        };
+        const sampleFrames = async () => {
+          const selected = new Set(scenes.map((_, i) => i).filter((i, _, all) => all.length <= 16 || i % Math.ceil(all.length / 16) === 0 || scenes[i].type === 'code'));
+          const items = []; let start = 0;
+          for (const [i, sc] of scenes.entries()) {
+            const sceneStart = start; start += sc.seconds;
+            if (!selected.has(i)) continue;
+            const beat = Array.isArray(sc.beats) && Number.isFinite(Number(sc.beats[0])) ? Number(sc.beats[0]) : 0.4;
+            const second = sceneStart + Math.max(0, Math.min(Number(sc.seconds) - 0.2, beat + 0.8));
+            const frame = path.join(work, `${tag}-review-${i}.jpg`);
+            await ffmpeg(['-ss', second.toFixed(2), '-i', preview, '-frames:v', '1', '-q:v', '4', frame]);
+            items.push({ scene: i, heading: sc.heading || sc.title || sc.type, sentence: sc.say?.[0] || sc.narration || sc.heading || sc.title || sc.type, frame });
+          }
+          return reviewScenes({ items, subject: SUBJECT, grade });
+        };
+        await renderPreview();
+        let verdicts = await sampleFrames();
+        const failed = verdicts.filter((v) => !v.ok);
+        if (failed.length) {
+          console.log(`   [review] ${failed.length} frame(s) need revision; repairing only those scenes`);
+          for (const verdict of failed) {
+            const sc = scenes[verdict.scene];
+            const previousIndex = sc.type === 'code' ? Number(sc.index) : -1;
+            const fixed = await writeLessonScene(sc, { vertical: composition === 'LessonShort', subject: SUBJECT, grade, topic: title, beats: sc.beats || [0.4], T: sc.seconds, critique: verdict.problems, prevCode: previousIndex >= 0 ? codes[previousIndex] : '' });
+            if (!fixed) throw new Error(`Visual repair could not produce valid animation for scene ${verdict.scene + 1}: ${verdict.problems}`);
+            if (previousIndex >= 0) codes[previousIndex] = fixed;
+            else { sc.index = codes.length; codes.push(fixed); }
+            sc.type = 'code';
+          }
+          await installScenes(REMOTION_DIR, codes);
+          await renderPreview();
+          verdicts = await sampleFrames();
+          const remaining = verdicts.filter((v) => !v.ok);
+          if (remaining.length) throw new Error(`Visual quality gate failed after one repair pass: ${remaining.map((v) => `scene ${v.scene + 1}: ${v.problems}`).join(' | ').slice(0, 900)}`);
+        }
+        console.log(`   [review] ${verdicts.length} rendered frames passed visual review`);
+      } catch (e) {
+        if (process.env.LESSON_REVIEW_REQUIRED === '1') throw new Error(`Required visual review failed: ${String(e.message).slice(0, 700)}`);
+        console.warn(`   [review] unavailable: ${String(e.message).slice(0, 160)}`);
+      }
+    }
   }
+  animUsed = `${codes.length}/${scenes.length} səhnə sərbəst (AI özü çəkib)`;
   const list = path.join(work, `${tag}-vo.txt`);
   await writeFile(list, parts.map((x) => `file '${x.replaceAll('\\', '/')}'`).join('\n'));
   const voice = path.join(work, `${tag}-voice.m4a`);
@@ -340,7 +391,43 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
     `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
   const final = path.join(work, `${tag}-final.mp4`);
   await ffmpeg(['-i', silent, '-i', voice, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', final]);
+  const media = await probeMedia(final);
+  const video = media.streams?.find((stream) => stream.codec_type === 'video');
+  const audio = media.streams?.find((stream) => stream.codec_type === 'audio');
+  const expected = composition === 'LessonShort' ? { width: 1080, height: 1920, fps: 30 } : { width: 1920, height: 1080, fps: 24 };
+  if (!String(media.format?.format_name || '').split(',').includes('mp4')) throw new Error('Technical quality gate: output container is not MP4.');
+  if (!video || video.width !== expected.width || video.height !== expected.height) throw new Error(`Technical quality gate: expected ${expected.width}x${expected.height}, got ${video?.width}x${video?.height}.`);
+  if (!audio) throw new Error('Technical quality gate: rendered video has no audio stream.');
+  const [num, den] = String(video.avg_frame_rate || video.r_frame_rate || '0/1').split('/').map(Number);
+  const fps = den ? num / den : 0;
+  if (Math.abs(fps - expected.fps) > 0.01) throw new Error(`Technical quality gate: expected ${expected.fps} fps, got ${fps}.`);
+  const videoDuration = Number(video.duration || media.format?.duration);
+  const audioDuration = Number(audio.duration || media.format?.duration);
+  if (!(videoDuration > 0) || !(audioDuration > 0) || Math.abs(videoDuration - audioDuration) > 0.75) throw new Error(`Technical quality gate: audio/video duration mismatch (${videoDuration.toFixed(2)}s vs ${audioDuration.toFixed(2)}s).`);
+  await ffmpeg(['-i', final, '-f', 'null', '-']); // full decode catches broken packets and truncated frames
+  console.log(`   [quality] MP4 decode OK · ${expected.width}x${expected.height} · ${fps} fps · ${videoDuration.toFixed(1)} s`);
   return final;
+}
+
+async function generateLessonThumbnail({ work, outBase, subject, grade, lessonNumber, title }) {
+  const candidates = [];
+  const qq = (x) => (process.platform === 'win32' ? `"${x}"` : x);
+  for (let variant = 0; variant < 3; variant++) {
+    const props = path.join(work, `thumb-${variant}.json`);
+    const png = path.join(work, `thumb-${variant}.png`);
+    const jpg = `${outBase}-thumb-candidate-${String.fromCharCode(65 + variant)}.jpg`;
+    await writeFile(props, JSON.stringify({ subject, grade, lessonNumber, title, variant }));
+    await run('npx', ['remotion', 'still', 'src/index.jsx', 'LessonThumbnail', qq(png), `--props=${qq(props)}`, '--log=error'], { cwd: REMOTION_DIR });
+    await ffmpeg(['-i', png, '-q:v', '2', jpg]);
+    candidates.push(jpg);
+  }
+  const review = await selectThumbnail({ paths: candidates, subject, grade, title });
+  const selected = candidates[review.winner];
+  if (!selected || !(await stat(selected)).size) throw new Error('Thumbnail quality gate did not return a usable candidate.');
+  if (review.scores.some((item) => Number(item.score) < 1 || Number(item.score) > 5)) throw new Error('Thumbnail quality gate returned invalid candidate scores.');
+  await copyFile(selected, `${outBase}-thumb-A.jpg`);
+  console.log(`   [thumbnail] selected candidate ${String.fromCharCode(65 + review.winner)}: ${review.scores.map((v, i) => `${String.fromCharCode(65 + i)}=${v.score}/5`).join(', ')}`);
+  return { winner: review.winner, scores: review.scores };
 }
 
 const lessonRules = (grade) => `- Bütün mətn ədəbi Azərbaycan dilində, sadə və aydın, şagirdə "sən" deyə müraciət. ${grade}-ci sinif səviyyəsi.
@@ -449,7 +536,6 @@ async function main() {
   if (!cur?.[SUBJECT]) throw new Error(`curriculum has no subject ${SUBJECT}`);
   const prog = await readJson(PROG_FILE, {});
   const p = prog[SUBJECT] || { grade: cur[SUBJECT].startGrade, index: 0 };
-  const fixed = envNum(process.env.LESSON_INDEX) !== undefined;
   let grade = envNum(process.env.LESSON_GRADE) ?? p.grade;
   let index = envNum(process.env.LESSON_INDEX) ?? p.index;
   let topics = await topicList(cur, SUBJECT, grade);
@@ -473,7 +559,7 @@ async function main() {
     console.log('[4/8] recording voice...');
     console.log('[5/8] animating lesson (Remotion)...');
     const final = await renderScenes(lesson.scenes, 'Lesson', work, 'long', lesson.title, grade);
-    const longVoice = voiceUsed;
+    const longVoice = voiceUsed; const longAnim = animUsed;
     console.log('[6/8] making the Shorts version...');
     let shortFinal = null; let short = null;
     try {
@@ -485,27 +571,22 @@ async function main() {
     await mkdir(outDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const base = path.join(outDir, `${stamp}-long`);
+    const thumbnailReview = await generateLessonThumbnail({ work, outBase: base, subject: SUBJECT, grade, lessonNumber: index + 1, title: topic });
     await copyFile(final, `${base}.mp4`);
-    await ffmpeg(['-ss', '1.5', '-i', final, '-frames:v', '1', '-q:v', '3', `${base}-thumb-A.jpg`]);
     const seo = {
       title: (lesson.seoTitle || `${SUBJECT} ${grade}-ci sinif: ${topic}`).slice(0, 95),
       description: `${lesson.description || ''}\n\n${SUBJECT} · ${grade}-ci sinif · Mövzu ${index + 1}: ${topic}\n\n#${SUBJECT.toLowerCase()} #${grade}cisinif #dərs`,
       tags: [SUBJECT, `${grade}-ci sinif`, topic, 'dərs', 'izah'], hashtags: [], commentCta: 'Sualın varsa, şərhdə yaz!'
     };
-    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, voice: longVoice, parent: process.env.PARENT_JOB || null }, seo, script: { scenes: lesson.scenes } }, null, 2));
+    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, voice: longVoice, anim: longAnim, parent: process.env.PARENT_JOB || null }, seo, thumbnailReview, script: { scenes: lesson.scenes } }, null, 2));
     if (shortFinal) {
       const sb = path.join(outDir, `${stamp}-short`);
       await copyFile(shortFinal, `${sb}.mp4`);
       await ffmpeg(['-ss', '1', '-i', shortFinal, '-frames:v', '1', '-q:v', '3', `${sb}-thumb-A.jpg`]);
       const sseo = { title: (short.seoTitle || `${topic} — 1 dəqiqədə`).slice(0, 95), description: `${SUBJECT} · ${grade}-ci sinif: ${topic}\nTam dərs kanalımızda!\n\n#shorts #${SUBJECT.toLowerCase()} #dərs`,
         tags: [SUBJECT, topic, 'shorts', 'dərs'], hashtags: [], commentCta: '' };
-      await writeFile(`${sb}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, isShort: true, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, seo: sseo, script: { scenes: short.scenes } }, null, 2));
+      await writeFile(`${sb}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, isShort: true, voice: voiceUsed, anim: animUsed, parent: process.env.PARENT_JOB || null }, seo: sseo, script: { scenes: short.scenes } }, null, 2));
       console.log(`   -> short saved to ${OUT_REL}/${stamp}-short.mp4`);
-    }
-    if (!fixed) {
-      prog[SUBJECT] = { grade, index: index + 1 };
-      await mkdir(path.dirname(PROG_FILE), { recursive: true });
-      await writeFile(PROG_FILE, JSON.stringify(prog, null, 2));
     }
     console.log(`[8/8] ${SUBJECT} ${grade}: ${topic}`);
     console.log(`   -> saved to ${OUT_REL}/${stamp}-long.mp4`);

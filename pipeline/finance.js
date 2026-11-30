@@ -212,12 +212,24 @@ function validate(v) {
   return errors;
 }
 
+// a simple but always-working scene (hero + falling coins + growing counter), used only when the AI's code for a scene keeps failing
+const FALLBACK_SCENE = `export default function Scene({ t, K }) {
+  const n = Math.min(12, Math.floor(t * 2.2));
+  return (<g>
+    <K.Line x1={0} y1={150} x2={100} y2={150} />
+    <K.Figure x={26} y={150} size={17} pose={n >= 12 ? 'cheer' : 'stand'} t={t} />
+    {Array.from({ length: n }, (_, i) => <K.Coin key={i} x={62 + ((i * 7) % 5) * 5} y={146 - Math.floor(i / 5) * 8} r={3.6} label="$" />)}
+    {n < 12 ? <K.Coin x={70} y={70 + K.ease((t * 2.2) % 1) * 60} r={4} label="$" /> : null}
+    <K.Txt x={50} y={100} size={11} color="gold">{K.fmt(n * 150, '$')}</K.Txt>
+  </g>);
+}`;
+
 async function main() {
   const history = await readJson(HISTORY, []);
   let topic = (process.env.FIN_TOPIC || '').trim();
   if (!topic) {
     const pick = await completeJSON(`You run "Finance Secrets", an English YouTube Shorts channel about money mindset, saving, investing, side hustles and wealth habits (US/UK audience).
-Pick ONE fresh, high-retention Short topic that fits a minimalist stick-figure metaphor animation. Evergreen, no news, no celebrities, no sports.
+Pick ONE fresh, high-retention Short topic: a single money IDEA that can be shown as one visual metaphor with a stick figure (e.g. 'Why a $5 coffee costs you $50,000', 'The 24-hour rule before buying', 'Pay yourself first'). NOT a list ('5 ideas', 'top 10'), NO years, no news, no celebrities, no sports.
 Already made (do not repeat or rephrase): ${history.slice(-60).map((h) => h.topic).join(' | ') || 'none'}
 ${process.env.VIDEO_BRIEF ? `Owner's notes: ${process.env.VIDEO_BRIEF}` : ''}
 Return JSON: {"topic":"..."}`, { maxTokens: 300, temperature: 0.9, mock: () => ({ topic: 'One bad day is not a bad life' }) });
@@ -245,9 +257,9 @@ Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/sour
         const codes = [];
         for (let i = 0; i < sc.length; i++) {
           sc[i].seconds = Math.min(10, Math.max(4, Number(sc[i].seconds) || 6));
-          const code = await writeSceneCode(sc[i], story, i);
-          if (!code) throw new Error(`scene ${i + 1} code failed the tests`);
-          codes.push(code); console.log(`   scene ${i + 1}/${sc.length}: ${sc[i].heading} OK`);
+          let code = await writeSceneCode(sc[i], story, i);
+          if (!code) { console.warn(`   scene ${i + 1}: code failed the tests, using a safe built-in scene`); code = FALLBACK_SCENE; }
+          codes.push(code); console.log(`   scene ${i + 1}/${sc.length}: ${sc[i].heading} ${code === FALLBACK_SCENE ? 'FALLBACK' : 'OK'}`);
         }
         free = { story, codes };
       } else console.warn(`   [free-form] storyboard had ${sc.length} usable scenes, using recipes`);
@@ -257,7 +269,7 @@ Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/sour
   console.log('[2/5] writing the short...');
   let v; let scenes;
   if (free) { v = free.story; scenes = v.scenes; } else {
-  let v; let errors = ['not generated']; let fix = '';
+  let errors = ['not generated']; let fix = '';
   for (let a = 0; a < 3 && errors.length; a++) {
     v = await completeJSON(`Create a 20-45 second MOTIVATIONAL YouTube Short for "Finance Secrets": "${topic}".
 ${research ? `Research (use these real facts/numbers, do not invent others):\n${research}\n` : ''}

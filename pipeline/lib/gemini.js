@@ -71,7 +71,7 @@ export async function geminiRaw(body, { timeout = 120_000 } = {}) {
     if (res.ok) return res.json();
     const msg = (await res.text().catch(() => '')).slice(0, 200);
     errors.push(`${model} ${res.status} ${msg}`);
-    if (res.status === 404 || res.status === 400 || (res.status === 429 && /quota|exhaust/i.test(msg))) dead.add(model);
+    if (res.status === 404 || (res.status === 429 && /quota|exhaust/i.test(msg))) dead.add(model);
   }
   throw new Error(`[gemini] ${errors.slice(-3).join(' | ')}`);
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { Composition } from 'remotion';
 import { Lesson } from './Lesson.jsx';
 import { Gen } from './Gen.jsx';
+import { LessonThumbnail } from './Thumbnail.jsx';
 
 const FPS = 24;
 
@@ -43,11 +44,20 @@ export const Root = () => (
     id="Lesson"
     component={Lesson}
     fps={FPS}
-    width={1280}
-    height={720}
+    width={1920}
+    height={1080}
     durationInFrames={FPS * 12}
     defaultProps={demo}
     calculateMetadata={meta}
+  />
+  <Composition
+    id="LessonThumbnail"
+    component={LessonThumbnail}
+    fps={24}
+    width={1280}
+    height={720}
+    durationInFrames={1}
+    defaultProps={{ subject: 'Riyaziyyat', grade: 5, lessonNumber: 1, title: 'Yeni dərs', variant: 0 }}
   />
   </>
 );

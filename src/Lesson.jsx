@@ -337,24 +337,26 @@ const Drift = ({ frames, children }) => {
 };
 
 export const Lesson = ({ subject, grade, scenes }) => {
-  const { fps } = useVideoConfig();
+  const { fps, width } = useVideoConfig();
+  const scale = width / 1280;
   // scene boundaries from the running total of seconds, so video and voice never drift apart
   let acc = 0;
   const bounds = scenes.map((s) => { const a = Math.round(acc * fps); acc += Number(s.seconds) || 4; return [a, Math.round(acc * fps)]; });
   return (
     <AbsoluteFill style={{ background: C.bg }}>
-      {scenes.map((s, i) => {
-        const from = bounds[i][0];
-        const frames = Math.max(1, bounds[i][1] - bounds[i][0]);
-        const Comp = SCENES[s.type] || Explain;
-        const sc = { ...s, __beats: Array.isArray(s.beats) ? s.beats.map((b) => Math.round(Number(b) * fps)) : null };
-        const el = (
-          <Sequence key={i} from={from} durationInFrames={frames}>
-            <Drift frames={frames}><Comp s={sc} subject={subject} grade={grade} frames={frames} /></Drift>
-          </Sequence>
-        );
-        return el;
-      })}
+      <div style={{ width: 1280, height: 720, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+        {scenes.map((s, i) => {
+          const from = bounds[i][0];
+          const frames = Math.max(1, bounds[i][1] - bounds[i][0]);
+          const Comp = SCENES[s.type] || Explain;
+          const sc = { ...s, __beats: Array.isArray(s.beats) ? s.beats.map((b) => Math.round(Number(b) * fps)) : null };
+          return (
+            <Sequence key={i} from={from} durationInFrames={frames}>
+              <Drift frames={frames}><Comp s={sc} subject={subject} grade={grade} frames={frames} /></Drift>
+            </Sequence>
+          );
+        })}
+      </div>
     </AbsoluteFill>
   );
 };

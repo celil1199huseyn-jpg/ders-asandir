@@ -33,3 +33,8 @@ export async function probeDuration(file) {
   if (!Number.isFinite(d) || d <= 0) throw new Error(`could not read duration of ${file}`);
   return d;
 }
+
+export async function probeMedia(file) {
+  const out = await run(FFPROBE, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]);
+  try { return JSON.parse(out); } catch { throw new Error('ffprobe returned invalid media metadata.'); }
+}

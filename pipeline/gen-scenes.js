@@ -1,10 +1,11 @@
 // Free-form scene author: for EVERY video the AI designs a unique visual story and writes the animation code of each scene itself
 // (no fixed templates). Every scene is compiled and executed in a test before rendering; errors go back to the AI to fix.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { completeJSON } from './lib/llm.js';
+import { geminiRaw } from './lib/gemini.js';
 import * as M from '../src/kitmath.js';
 
 const KIT_DOC = `The scene is a React component in an SVG with viewBox 0 0 100 178 (x 0..100 left->right, y 0..178 top->bottom = the whole vertical phone screen; the TOP 0-58 is reserved for the heading + caption, keep it empty). Ground is around y 150.
@@ -124,10 +125,10 @@ const LESSON_EXAMPLE = `export default function Scene({ t, K, beats: b }) {
   </g>);
 }`;
 
-export async function writeLessonScene(sc, { vertical, subject, grade, topic, beats, T }) {
+export async function writeLessonScene(sc, { vertical, subject, grade, topic, beats, T, critique = '', prevCode = '' }) {
   const lines = sc.say.map((text, k) => `  sentence ${k} starts at ${Number(beats[k]).toFixed(2)} s: "${text}"`).join('\n');
   const orig = JSON.stringify({ type: sc.type, heading: sc.heading, shapes: sc.shapes, lines: sc.lines, bullets: sc.bullets, formula: sc.formula, items: sc.items }).slice(0, 2500);
-  let problems = ''; let code = '';
+  let problems = ''; let code = prevCode;
   for (let a = 0; a < 3; a++) {
     const r = await completeJSON(`Sən "Dərs Asandır" kanalının animasiya rejissorusan. ${subject}, ${grade}-ci sinif, mövzu: "${topic}". Aşağıdakı səhnənin müəllim izahı artıq səsləndirilib. Bu izahın HƏR cümləsinə tam uyğun hərəkətli animasiya yaz (React/JSX kodu).
 Səhnənin uzunluğu ${T.toFixed(1)} s. Müəllimin cümlələri və başlama saniyələri:
@@ -141,7 +142,7 @@ QAYDALAR (şagirdin göz yaddaşı üçün):
 4. Heç vaxt boş və ya qara ekran olmasın: fon elementləri (yer, səma, otaq, masa) t=0-dan çəkilsin; hər saniyədə nəsə hərəkət etsin (obyekt gəlir, böyüyür, parlayır, yol gedir). Qeyri-real/mənasız fiqurlar çəkmə.
 5. Böyük çək: əsas obyektlər kadrın çox hissəsini tutsun, kiçik küncə sıxışmasın. Sadəcə yazı yazma, ŞƏKİL və HƏRƏKƏT olsun.
 6. Yalnız t, K, beats, T, W, H istifadə et; import yoxdur.
-${problems ? `ƏVVƏLKİ KODUN XƏTALARI: ${problems}\nƏvvəlki kod:\n${code}\n` : ''}
+${critique ? `REVIZOR SƏHNƏNİ İZLƏDİ VƏ DEDİ (mütləq düzəlt): ${critique}\nƏvvəlki kod:\n${prevCode}\n` : ''}${problems ? `ƏVVƏLKİ KODUN XƏTALARI: ${problems}\nƏvvəlki kod:\n${code}\n` : ''}
 Faylın forması (başqa mövzu, üslubu götür, məzmunu yox):
 ${LESSON_EXAMPLE}
 JSON qaytar: {"code":"<faylın tam mətni>"}`, { maxTokens: 5000, temperature: 0.6, mock: () => ({ code: '' }) });
@@ -151,4 +152,57 @@ JSON qaytar: {"code":"<faylın tam mətni>"}`, { maxTokens: 5000, temperature: 0
     problems = p.join(' | ');
   }
   return null;
+}
+
+
+// A reviewer (Gemini vision) looks at frames of the rendered scene and checks them against what the teacher says.
+export async function reviewScene({ sentences, frames, subject, grade }) {
+  const parts = [{ text: `Sən ${subject} (${grade}-ci sinif) video dərsinin ciddi rejissor-nəzarətçisisən. Aşağıda bir səhnənin kadrları var (hər kadr müəllimin müvafiq cümləsinin başladığı andan ~1 saniyə sonradır).
+${sentences.map((x, i) => `Kadr ${i + 1} - müəllim deyir: "${x}"`).join('\n')}
+Yoxla (hər biri üçün sərt ol):
+1. Kadrda müəllimin dediyi şey (obyektlər, personaj, rəqəm) görünür? Say dəqiqdir (5 alma deyilirsə 5 alma)? Obyektlər real tanınır (alma almaya, dükan dükana oxşayır), yoxsa mənasız dairə/xətt?
+2. Boş və ya qara sahə çoxdur? Əsas obyektlər kiçikdir? Yazılar kəsilib və ya üst-üstə düşüb?
+3. Rəqəm və yazı müəllimin dediyi ilə eynidir?
+JSON qaytar: {"ok":true/false,"problems":"nə səhvdir, konkret: hansı kadr, nə çəkilməlidir (qısa, Azərbaycanca)"}. Hər şey yaxşıdırsa ok:true.` }];
+  for (const f of frames) parts.push({ inline_data: { mime_type: 'image/jpeg', data: (await readFile(f)).toString('base64') } });
+  const r = await geminiRaw({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 700, temperature: 0.2 } });
+  const text = (r.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  const m = text.match(/\{[\s\S]*\}/);
+  const j = JSON.parse(m ? m[0] : '{"ok":true}');
+  return { ok: j.ok !== false, problems: String(j.problems || '') };
+}
+
+export async function reviewScenes({ items, subject, grade }) {
+  if (!items.length) throw new Error('Visual review received no rendered frames.');
+  const parts = [{ text: `Sən ${subject} (${grade}-ci sinif) dərs videosunun kadrlarına baxan sərt keyfiyyət nəzarətçisisən. Hər şəkil faktiki render olunmuş videodan çıxarılıb. Hər kadr üçün yalnız aydın qüsurları bildir: müəllim cümləsinə uyğun olmayan vizual, səhv rəqəm, kəsilmiş/yoxa çıxmış yazı, obyektlərin üst-üstə düşməsi, boş/qara kadr və ya oxunmayan Azərbaycan hərfi. Zövq fərqini qüsur sayma. Kadrdakı yazı ilə deyilən rəqəmləri dəqiq müqayisə et.
+${items.map((item, i) => `Kadr ${i + 1} (səhnə ${item.scene + 1}, ${item.heading || 'başlıq yoxdur'}): müəllim deyir: "${item.sentence}"`).join('\n')}
+JSON qaytar: {"items":[{"index":1,"ok":true|false,"problems":"konkret qüsur"}, ...]}. Hər kadr üçün bir nəticə ver; sübut yoxdursa ok:true yaz.` }];
+  for (const item of items) parts.push({ inline_data: { mime_type: 'image/jpeg', data: (await readFile(item.frame)).toString('base64') } });
+  const response = await geminiRaw({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 1200, temperature: 0.1 } });
+  const text = (response.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('Visual reviewer returned no valid JSON.');
+  const result = JSON.parse(match[0]);
+  if (!Array.isArray(result.items)) throw new Error('Visual reviewer omitted its frame results.');
+  const byIndex = new Map(result.items.map((item) => [Number(item.index) - 1, item]));
+  return items.map((item, index) => {
+    const verdict = byIndex.get(index);
+    if (!verdict || typeof verdict.ok !== 'boolean') return { ...item, ok: false, problems: 'Reviewer did not assess this frame.' };
+    return { ...item, ok: verdict.ok, problems: String(verdict.problems || '') };
+  });
+}
+
+export async function selectThumbnail({ paths, subject, grade, title }) {
+  if (paths.length !== 3) throw new Error('Thumbnail review requires exactly three rendered candidates.');
+  const parts = [{ text: `Sən YouTube thumbnail art-direktorusan. Müqayisə et bu 3 real 1280×720 namizədi: ${subject}, ${grade}-ci sinif, mövzu "${title}".
+Hər birini mobil ekranda oxunaqlılıq, kontrast, kompozisiya, vizual iyerarxiya və dərs mövzusuna uyğunluğa görə 1-5 bal qiymətləndir. Mətnin kəsilməsi və ya yanlış Azərbaycan hərfi varsa, namizədi zəif qiymətləndir. Aldadıcı başlıq/qrafika seçmə.
+JSON qaytar: {"scores":[{"index":0,"score":1-5,"reason":"..."},{"index":1,"score":1-5,"reason":"..."},{"index":2,"score":1-5,"reason":"..."}],"winner":0|1|2}. Hər üç variantı qiymətləndir; bərabər olduqda index 0 seç.` }];
+  for (const file of paths) parts.push({ inline_data: { mime_type: 'image/jpeg', data: (await readFile(file)).toString('base64') } });
+  const response = await geminiRaw({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 500, temperature: 0.1 } });
+  const text = (response.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('Thumbnail reviewer returned no valid JSON.');
+  const result = JSON.parse(match[0]);
+  if (!Array.isArray(result.scores) || result.scores.length !== 3 || ![0, 1, 2].includes(Number(result.winner))) throw new Error('Thumbnail reviewer did not assess all candidates.');
+  return { winner: Number(result.winner), scores: result.scores };
 }

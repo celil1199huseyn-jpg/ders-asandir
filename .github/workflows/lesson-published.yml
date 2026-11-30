@@ -1,0 +1,51 @@
+name: Record published lesson
+
+on:
+  workflow_dispatch:
+    inputs:
+      subject:
+        description: Published lesson subject
+        required: true
+        type: choice
+        options: [Riyaziyyat, Fizika, Kimya]
+      grade:
+        description: Published lesson grade
+        required: true
+        type: string
+      index:
+        description: Published lesson index (zero-based)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: published-lesson-progress-${{ inputs.subject }}
+  cancel-in-progress: false
+
+jobs:
+  advance-progress:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Record confirmed publication
+        env:
+          LESSON_SUBJECT: ${{ inputs.subject }}
+          LESSON_GRADE: ${{ inputs.grade }}
+          LESSON_INDEX: ${{ inputs.index }}
+        run: node pipeline/mark-published.js "$LESSON_SUBJECT" "$LESSON_GRADE" "$LESSON_INDEX"
+      - name: Save progress
+        run: |
+          git config user.name "ders-bot"
+          git config user.email "ders-bot@users.noreply.github.com"
+          git add data/published-progress-*.json
+          git commit -m "progress: confirmed lesson publication" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

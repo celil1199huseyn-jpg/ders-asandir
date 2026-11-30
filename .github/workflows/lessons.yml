@@ -69,8 +69,9 @@ jobs:
           PARENT_JOB: ${{ inputs.parent }}
           REMOTION_DIR: ${{ github.workspace }}
           REMOTION_CONCURRENCY: '4'
+          LESSON_REVIEW_REQUIRED: '1'
           LESSON_CURRICULUM: pipeline/config/curriculum.json
-          LESSON_PROGRESS_FILE: data/progress-${{ matrix.subject }}.json
+          LESSON_PROGRESS_FILE: data/published-progress-${{ matrix.subject }}.json
           LESSON_OUT_DIR: out/lessons
         run: |
           set +e
@@ -83,7 +84,17 @@ jobs:
           fi
           exit $code
 
+      - name: Test videosunu Actions artifact kimi saxla
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-test-${{ matrix.subject }}-${{ github.run_id }}
+          path: out/lessons/
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Videoları yüklə (release "lessons")
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
