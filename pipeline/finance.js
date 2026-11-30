@@ -12,6 +12,7 @@ import { ffmpeg, probeDuration, probeMedia } from './lib/ffmpeg.js';
 import { geminiRaw } from './lib/gemini.js';
 import { musicFor } from './lib/music.js';
 import { teacherVoice } from './lib/teacherVoice.js';
+import { synthesize } from './lib/tts.js';
 import { authorStory, writeSceneCode, installScenes } from './gen-scenes.js';
 
 const REMOTION_DIR = path.resolve(process.env.REMOTION_DIR || path.join('..', '..', 'remotion-video'));
@@ -19,6 +20,23 @@ const OUT_DIR = path.resolve(process.env.LESSON_OUT_DIR || path.join('out', 'les
 const HISTORY = path.resolve(process.env.FIN_HISTORY || path.join('data', 'finance-history.json'));
 const KINDS = ['jar', 'figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pile', 'ball', 'ground', 'platform', 'terrain', 'counter', 'text',
   'line', 'arrow', 'circle', 'rect', 'polygon', 'point', 'graph'];
+
+async function financeVoice(texts, work) {
+  try { return await teacherVoice(texts, work, 'finance-voice'); }
+  catch (error) {
+    const voice = process.env.FIN_EDGE_VOICE || 'en-US-AndrewMultilingualNeural';
+    console.warn(`   [voice] Gemini finance voice unavailable (${String(error.message).slice(0, 120)}) - using Edge (${voice})`);
+    const wavs = [];
+    for (const [i, text] of texts.entries()) {
+      const mp3 = path.join(work, `finance-voice-edge-${i}.mp3`);
+      await synthesize(text, mp3, { voice, rate: '-5%' });
+      const wav = path.join(work, `finance-voice-edge-${i}.wav`);
+      await ffmpeg(['-i', mp3, '-ar', '24000', '-ac', '1', wav]);
+      wavs.push(wav);
+    }
+    return { wavs, model: `Edge (${voice})` };
+  }
+}
 
 // The model does NOT draw: it picks ready-made RECIPES (clear, big, proven layouts) and fills in the words and numbers.
 const STYLE = `STYLE: pure black screen, ONE gold glowing stick-figure hero who appears in every scene, natural American-English narration and short English captions.
@@ -377,7 +395,7 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
       await ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', String(total), '-c:a', 'aac', '-b:a', '64k', voice]);
       voiceUsed = 'musiqisiz (musiqini sən əlavə edəcəksən)';
     }
-    const voicePack = await teacherVoice(narrationLines, work, 'finance-voice');
+    const voicePack = await financeVoice(narrationLines, work);
     const voiceLengths = await Promise.all(voicePack.wavs.map((p) => probeDuration(p)));
     for (let i = 0; i < scenes.length; i++) if (voiceLengths[i] > scenes[i].seconds - 0.25) scenes[i].seconds = Number((voiceLengths[i] + 0.55).toFixed(2));
     total = scenes.reduce((a, sc) => a + sc.seconds, 0);

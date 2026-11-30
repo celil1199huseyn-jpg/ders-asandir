@@ -117,7 +117,7 @@ export async function synthesize(text, outPath, { voice = DEFAULT_VOICE, rate = 
     }
   }
 
-  if (process.env.GEMINI_API_KEY && !geminiTtsDown) {
+  if (process.env.GEMINI_API_KEY && process.env.LESSON_TTS !== 'edge' && !geminiTtsDown) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         await geminiTts(text, outPath);
