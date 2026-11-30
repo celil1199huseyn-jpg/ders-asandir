@@ -2,7 +2,7 @@
 //   node pipeline/finance.js            (env: FIN_TOPIC, VIDEO_BRIEF, FEEDBACK, PARENT_JOB)
 // Writes out/lessons/<stamp>-fin-short.mp4 (+ .json, -thumb-A.jpg) - the bot picks it up like a lesson.
 import 'dotenv/config';
-import { mkdtemp, writeFile, mkdir, copyFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, copyFile, readFile, readdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
