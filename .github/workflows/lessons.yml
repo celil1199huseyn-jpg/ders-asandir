@@ -1,0 +1,98 @@
+name: Dərs videoları
+
+on:
+  schedule:
+    - cron: '0 1 * * *'   # 05:00 Bakı
+  workflow_dispatch:
+    inputs:
+      subject: { description: 'Riyaziyyat / Fizika / Kimya / all', default: 'all' }
+      grade: { description: 'Sinif (yenidən hazırlama üçün)', default: '' }
+      index: { description: 'Mövzu nömrəsi (0-dan)', default: '' }
+      feedback: { description: 'Sahibin qeydi', default: '' }
+      parent: { description: 'Rədd edilən videonun id-si', default: '' }
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      subjects: ${{ steps.s.outputs.list }}
+    steps:
+      - id: s
+        env:
+          S: ${{ inputs.subject }}
+        run: |
+          if [ -z "$S" ] || [ "$S" = "all" ]; then
+            echo 'list=["Riyaziyyat","Fizika","Kimya"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "list=[\"$S\"]" >> "$GITHUB_OUTPUT"
+          fi
+
+  lesson:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        subject: ${{ fromJson(needs.plan.outputs.subjects) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sistem paketləri (şrift, Chrome kitabxanaları)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-dejavu-core libnss3 libgbm1 libxkbcommon0 libatk-bridge2.0-0 || true
+          sudo apt-get install -y -qq libasound2t64 libcups2t64 || sudo apt-get install -y -qq libasound2 libcups2 || true
+
+      - name: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Remotion brauzeri
+        run: npx remotion browser ensure
+
+      - name: Dərsi hazırla
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          LESSON_SUBJECT: ${{ matrix.subject }}
+          LESSON_GRADE: ${{ inputs.grade }}
+          LESSON_INDEX: ${{ inputs.index }}
+          FEEDBACK: ${{ inputs.feedback }}
+          PARENT_JOB: ${{ inputs.parent }}
+          REMOTION_DIR: ${{ github.workspace }}
+          REMOTION_CONCURRENCY: '4'
+          LESSON_CURRICULUM: pipeline/config/curriculum.json
+          LESSON_PROGRESS_FILE: data/progress-${{ matrix.subject }}.json
+          LESSON_OUT_DIR: out/lessons
+        run: node pipeline/lesson.js "${{ matrix.subject }}"
+
+      - name: Videoları yüklə (release "lessons")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view lessons >/dev/null 2>&1 || gh release create lessons -t "Dərs videoları" -n "Bot bunları götürüb Telegram-a göndərir və sonra silir." || true
+          sleep 2
+          gh release upload lessons out/lessons/*.mp4 out/lessons/*.jpg --clobber
+          # json last: the bot treats a .json asset as "this video is complete"
+          gh release upload lessons out/lessons/*.json --clobber
+
+      - name: İrəliləyişi yadda saxla
+        if: ${{ inputs.index == '' || inputs.index == null }}
+        run: |
+          git config user.name "ders-bot"
+          git config user.email "ders-bot@users.noreply.github.com"
+          git add data
+          git commit -m "progress: ${{ matrix.subject }}" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
