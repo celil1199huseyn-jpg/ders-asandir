@@ -22,7 +22,7 @@ async function videos(dir){
 async function renderMotion(story){
   const motionRoot=path.join(root,'motion');
   await rm(path.join(motionRoot,'output'),{recursive:true,force:true});
-  await run(process.execPath,[path.join(motionRoot,'render-headless.js')],{cwd:motionRoot,env:{...process.env,VITE_MOTION_STORY:story,MOTION_WIDTH:String(width),MOTION_HEIGHT:String(height)}});
+  await run(process.execPath,[path.join(motionRoot,'render-headless.js')],{cwd:motionRoot,env:{...process.env,MOTION_CANVAS_STORY:story,MOTION_WIDTH:String(width),MOTION_HEIGHT:String(height)}});
   const files=await videos(path.join(motionRoot,'output'));
   if(!files.length) throw new Error(`Motion Canvas did not render ${story}`);
   const media=await probeMedia(files[0]);
