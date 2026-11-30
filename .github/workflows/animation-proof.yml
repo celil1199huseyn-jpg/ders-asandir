@@ -1,0 +1,67 @@
+name: Animation direction and rig proof
+
+on:
+  push:
+    branches: [autopilot/professional-upgrade-test]
+    paths:
+      - 'motion/src/characters/**'
+      - 'motion/src/scenes/*proof.tsx'
+      - 'motion/src/project.ts'
+      - 'manim/action_reaction.py'
+      - 'motion/render-headless.js'
+      - 'pipeline/animation-proof.js'
+      - '.github/workflows/animation-proof.yml'
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: 'Low-resource preview or final Full HD render'
+        type: choice
+        options: [preview, final]
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  storyboard-render-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      ANIMATION_WIDTH: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '1920' || '640' }}
+      ANIMATION_HEIGHT: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '1080' || '360' }}
+      ANIMATION_QUALITY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && 'final' || 'preview' }}
+      ANIMATION_TTS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && 'edge' || 'disabled' }}
+      LESSON_TTS: edge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install free system render dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libcairo2-dev libpango1.0-dev pkg-config python3-dev fonts-noto-core fonts-dejavu-core
+          python -m pip install --upgrade pip
+          python -m pip install 'manim==0.19.0'
+      - name: Install existing project render dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix motion --no-audit --no-fund
+          npx remotion browser ensure
+          npm --prefix motion exec -- playwright install --with-deps chromium
+      - name: Render original stories and inspect technical gates
+        env:
+          PYTHON: python
+          REMOTION_DIR: ${{ github.workspace }}
+        run: node pipeline/animation-proof.js
+      - name: Save proof renders and contact sheets
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: animation-proof-${{ github.run_id }}
+          path: out/animation-proof/
+          if-no-files-found: error
+          retention-days: 7

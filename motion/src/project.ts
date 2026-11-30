@@ -1,9 +1,12 @@
 import { makeProject } from '@motion-canvas/core';
 import decimalStory from './scenes/decimal-story?scene';
 import financeStory from './scenes/finance-story?scene';
+import financeProof from './scenes/finance-proof?scene';
+import physicsProof from './scenes/physics-proof?scene';
 
-const finance = import.meta.env.VITE_MOTION_STORY === 'finance';
+const story = import.meta.env.VITE_MOTION_STORY || 'decimal';
+const selected = story === 'finance-proof' ? financeProof : story === 'physics-proof' ? physicsProof : story === 'finance' ? financeStory : decimalStory;
 export default makeProject({
-  scenes: [finance ? financeStory : decimalStory],
-  name: finance ? 'finance-wordless-story' : 'decimal-story',
+  scenes: [selected],
+  name: story,
 });
