@@ -10,6 +10,8 @@ const interpolate = (x, inR, outR, o) => {
 };
 const spring = (o) => rSpring({ ...o, ...(o.durationInFrames !== undefined ? { durationInFrames: Math.max(1, Math.round(o.durationInFrames) || 1) } : {}) });
 import { Board, Reaction } from './Visual.jsx';
+import GEN from './gen/index.js';
+import { K } from './kit.jsx';
 
 const C = {
   bg: '#0f1b2d', panel: '#16263d', text: '#f4f7fb', dim: '#9fb3c8',
@@ -307,7 +309,23 @@ const Molar = ({ s, subject, frames }) => {
   );
 };
 
-const SCENES = { title: Title, explain: Explain, formula: Formula, steps: Steps, factor: FactorScene, gcdlcm: GcdLcm,
+
+// a scene whose animation was written by the AI for exactly this lesson sentence by sentence (src/gen)
+const Code = ({ s, frames }) => {
+  const frame = useCurrentFrame(); const { fps, width, height } = useVideoConfig(); const t = frame / fps;
+  const vertical = height > width; const Comp = GEN[s.index];
+  const beats = Array.isArray(s.beats) ? s.beats.map(Number) : [];
+  return (
+    <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 40%, #1a2a44 0%, #0b1424 80%)', fontFamily: FONT }}>
+      <svg width="100%" height="100%" viewBox={vertical ? '0 0 100 178' : '0 0 178 100'} style={{ position: 'absolute', inset: 0 }}>
+        {Comp ? <Comp t={t} K={K} beats={beats} T={frames / fps} W={vertical ? 100 : 178} H={vertical ? 178 : 100} /> : null}
+      </svg>
+      {s.heading ? <div style={{ position: 'absolute', top: vertical ? 170 : 26, left: 40, right: 40, textAlign: 'center', fontSize: vertical ? 52 : 40, fontWeight: 800, color: '#ffc83d', textShadow: '0 0 16px rgba(255,200,61,0.4)', opacity: Math.min(1, t / 0.3) }}>{s.heading}</div> : null}
+    </AbsoluteFill>
+  );
+};
+
+const SCENES = { code: Code, title: Title, explain: Explain, formula: Formula, steps: Steps, factor: FactorScene, gcdlcm: GcdLcm,
   numberline: NumberLine, fraction: FractionPie, chart: BarChart, summary: Summary, molar: Molar,
   board: Board, reaction: Reaction };
 
