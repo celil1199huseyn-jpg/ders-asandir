@@ -45,7 +45,7 @@ Return JSON: {"seoTitle":"<=70 chars, curiosity, ends with #shorts","description
 }
 
 // compile + run the scene at several times; return a list of problems (empty = ok)
-export async function testScene(code) {
+export async function testScene(code, extra = {}) {
   const problems = [];
   if (!/export\s+default/.test(code)) return ['the file must contain `export default function Scene({ t, K }) {...}`'];
   let out;
@@ -57,10 +57,11 @@ export async function testScene(code) {
   try { const mod = { exports: {} }; new Function('module', 'exports', 'React', 'require', out)(mod, mod.exports, React, () => ({})); Scene = mod.exports.default; }
   catch (e) { return [`could not load: ${e.message}`]; }
   const stub = () => null;
-  const K = { ...M, Figure: stub, Coin: stub, Txt: stub, Line: stub, glow: () => 'none', glowOf: () => 'none' };
+  const K = { ...M, Figure: stub, Coin: stub, Txt: stub, Line: stub, Apple: stub, Orange: stub, Ball: stub, Cube: stub, Book: stub, glow: () => 'none', glowOf: () => 'none' };
   let nonEmpty = 0;
-  for (const t of [0, 0.4, 1.3, 2.7, 4.1, 5.5, 7.9]) {
-    try { const html = renderToStaticMarkup(React.createElement('svg', null, React.createElement(Scene, { t, K }))); if (html.length > 40) nonEmpty++; }
+  const T = extra.T || 8; const times = [0, 0.4, T * 0.2, T * 0.45, T * 0.7, T * 0.95];
+  for (const t of times) {
+    try { const html = renderToStaticMarkup(React.createElement('svg', null, React.createElement(Scene, { t, K, beats: extra.beats || [0.3, 3, 6], T, W: extra.W || 100, H: extra.H || 178 }))); if (html.length > 40) nonEmpty++; }
     catch (e) { problems.push(`runtime error at t=${t}: ${String(e.message).slice(0, 160)}`); break; }
   }
   if (!problems.length && !nonEmpty) problems.push('the scene draws nothing');
@@ -93,4 +94,61 @@ export async function installScenes(remotionDir, codes) {
   const dir = path.join(remotionDir, 'src', 'gen'); await mkdir(dir, { recursive: true });
   await Promise.all(codes.map((c, i) => writeFile(path.join(dir, `s${i}.jsx`), `import React from 'react';\n${c}`)));
   await writeFile(path.join(dir, 'index.js'), `${codes.map((_, i) => `import S${i} from './s${i}.jsx';`).join('\n')}\nexport default [${codes.map((_, i) => `S${i}`).join(', ')}];\n`);
+}
+
+
+// ---------------- lessons: the animation of every scene is written AFTER the voice is recorded, so it knows when each sentence starts ----------------
+const LESSON_KIT = (vertical) => `The scene is a React component in an SVG whose viewBox is ${vertical ? '0 0 100 178 (x 0..100, y 0..178, a vertical phone screen; ground at y~150; the heading is drawn by the system at the very top, keep y<48 free)' : '0 0 178 100 (x 0..178, y 0..100, a wide 16:9 screen; ground at y~85; the heading is drawn by the system at the top, keep y<20 free)'}.
+It receives {t, K, beats, T, W, H}: t = seconds since the scene started (called EVERY frame: make everything a function of t), beats = array with the SECOND at which the teacher starts saying sentence 0, 1, 2 ..., T = scene length in seconds, W,H = canvas size, K = the drawing kit:
+  K.Figure({x,y,size,pose,t,color,dir})  stick person, (x,y)=FEET, size ${vertical ? '12-18' : '10-14'} (auto-enlarged), pose stand|walk|run|climb|push|cheer|sad|think|sit, dir 1 or -1 (facing), color 'gold'|'white'|'gray'|'red'|'blue'|hex
+  K.Apple({x,y,r,opacity}) K.Orange({x,y,r,opacity}) K.Ball({x,y,r,color,opacity}) K.Cube({x,y,s,color,label,opacity}) K.Book({x,y,w,h,color,opacity})   real-looking objects ((x,y)=centre, Cube/Book: bottom centre)
+  K.Coin({x,y,r,label,opacity})   K.Txt({x,y,size,color,opacity},children)  glowing text that always fits    K.Line({x1,y1,x2,y2,color,w,p})
+  K.appear(t,a,d) -> 0..1 smooth fade/pop-in that STARTS at second a      K.prog(t,a,b) -> 0..1 between seconds a and b      K.ease(p) K.easeOut(p) K.lerp(a,b,p)
+  K.pathAt([[x,y],...],p) -> [x,y] along a polyline      K.fmt(n,'$')      K.wave(t,speed,amp)      K.COLORS {gold,white,gray,red,green,blue}   K.glow(color) -> CSS filter
+Plain SVG is allowed too (<rect> <circle> <path> <polygon> <line> <text> <g transform> <defs>): houses, shops, tables, trees, arrows, number lines, graphs, molecules. Use correct real-world colours (apples red, leaves green, sky/ground muted). Text must be Azerbaijani (ə ı ö ü ğ ş ç) and short.`;
+
+const LESSON_EXAMPLE = `export default function Scene({ t, K, beats: b }) {
+  // sentences: 0 "Məhəmmədin 5 alması var."  1 "O, 3 alma yedi."  2 "İndi 2 alma qalıb."
+  const eat = K.prog(t, b[1], b[1] + 1.6);          // the 3 eaten apples fly to his mouth and vanish while sentence 1 is spoken
+  const mouthX = 24, mouthY = 118;
+  const shown = t < b[1] ? '5' : t < b[2] ? '5 − 3' : '2';
+  return (<g>
+    <line x1="0" y1="150" x2="100" y2="150" stroke="#8b93a3" strokeWidth="0.6" />
+    <K.Figure x={22} y={150} size={16} pose={t > b[1] && t < b[1] + 1.6 ? 'cheer' : 'stand'} t={t} />
+    {[0, 1, 2, 3, 4].map((i) => {
+      const a = K.appear(t, b[0] + i * 0.3, 0.4);   // apple i pops in one by one while sentence 0 is spoken (exactly 5 apples)
+      const gone = i < 3 ? K.ease(eat) : 0;
+      return <K.Apple key={i} x={K.lerp(46 + i * 11, mouthX, gone)} y={K.lerp(142, mouthY, gone)} r={5 * (1 - 0.85 * gone)} opacity={a * (1 - 0.3 * gone)} />;
+    })}
+    <K.Txt x={60} y={100} size={12} color="gold" opacity={K.appear(t, b[0] + 1, 0.4)}>{shown}</K.Txt>
+  </g>);
+}`;
+
+export async function writeLessonScene(sc, { vertical, subject, grade, topic, beats, T }) {
+  const lines = sc.say.map((text, k) => `  sentence ${k} starts at ${Number(beats[k]).toFixed(2)} s: "${text}"`).join('\n');
+  const orig = JSON.stringify({ type: sc.type, heading: sc.heading, shapes: sc.shapes, lines: sc.lines, bullets: sc.bullets, formula: sc.formula, items: sc.items }).slice(0, 2500);
+  let problems = ''; let code = '';
+  for (let a = 0; a < 3; a++) {
+    const r = await completeJSON(`Sən "Dərs Asandır" kanalının animasiya rejissorusan. ${subject}, ${grade}-ci sinif, mövzu: "${topic}". Aşağıdakı səhnənin müəllim izahı artıq səsləndirilib. Bu izahın HƏR cümləsinə tam uyğun hərəkətli animasiya yaz (React/JSX kodu).
+Səhnənin uzunluğu ${T.toFixed(1)} s. Müəllimin cümlələri və başlama saniyələri:
+${lines}
+${orig !== '{}' ? `Məlumat üçün (düzgün rəqəmlər/düsturlar bunlardır, dəyişmə): ${orig}\n` : ''}
+${LESSON_KIT(vertical)}
+QAYDALAR (şagirdin göz yaddaşı üçün):
+1. Müəllim nə deyirsə, ekranda MƏHZ O görünsün, MƏHZ o saniyədə: cümlə k başlayanda (beats[k]) onun obyektləri K.appear(t, beats[k], ...) ilə peyda olsun və hərəkət etsin. Şəkil danışıqdan nə qabağa getsin, nə geri qalsın.
+2. Say dəqiq olsun: "5 alma" deyilirsə, ekranda dəqiq 5 real görünüşlü alma (qırmızı, yarpaqlı) çəkilsin; "3-ü yedi" deyilirsə, o 3 alma həqiqətən hərəkət edib yoxa çıxsın, 2 qalsın; "dükana getdi" deyilirsə, personaj dükana (binaya) doğru yeriyib getsin. Boş-boş hərəkət edən personaj yasaq.
+3. Danışılan rəqəm ekranda eyni rəqəmlə yazılsın (K.Txt, qısa), hesablama addım-addım dəyişsin (5 → 5 − 3 → 2).
+4. Heç vaxt boş və ya qara ekran olmasın: fon elementləri (yer, səma, otaq, masa) t=0-dan çəkilsin; hər saniyədə nəsə hərəkət etsin (obyekt gəlir, böyüyür, parlayır, yol gedir). Qeyri-real/mənasız fiqurlar çəkmə.
+5. Böyük çək: əsas obyektlər kadrın çox hissəsini tutsun, kiçik küncə sıxışmasın. Sadəcə yazı yazma, ŞƏKİL və HƏRƏKƏT olsun.
+6. Yalnız t, K, beats, T, W, H istifadə et; import yoxdur.
+${problems ? `ƏVVƏLKİ KODUN XƏTALARI: ${problems}\nƏvvəlki kod:\n${code}\n` : ''}
+Faylın forması (başqa mövzu, üslubu götür, məzmunu yox):
+${LESSON_EXAMPLE}
+JSON qaytar: {"code":"<faylın tam mətni>"}`, { maxTokens: 5000, temperature: 0.6, mock: () => ({ code: '' }) });
+    code = String(r.code || '').replace(/^```[a-z]*\n?|```$/g, '').trim();
+    const p = await testScene(code, { beats, T, W: vertical ? 100 : 178, H: vertical ? 178 : 100 });
+    if (!p.length) return code;
+    problems = p.join(' | ');
+  }
+  return null;
 }
