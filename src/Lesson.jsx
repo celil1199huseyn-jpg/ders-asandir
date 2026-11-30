@@ -347,14 +347,18 @@ const Drift = ({ frames, children }) => {
 };
 
 export const Lesson = ({ subject, grade, scenes }) => {
-  const { fps, width } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const scale = width / 1280;
+  // Keep the 1280px design grid, but extend it to the actual portrait height.
+  // Previously the 720px landscape canvas was simply scaled to phone width,
+  // leaving most of every Short as empty background.
+  const designHeight = height / scale;
   // scene boundaries from the running total of seconds, so video and voice never drift apart
   let acc = 0;
   const bounds = scenes.map((s) => { const a = Math.round(acc * fps); acc += Number(s.seconds) || 4; return [a, Math.round(acc * fps)]; });
   return (
     <AbsoluteFill style={{ background: C.bg }}>
-      <div style={{ width: 1280, height: 720, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+      <div style={{ width: 1280, height: designHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
         {scenes.map((s, i) => {
           const from = bounds[i][0];
           const frames = Math.max(1, bounds[i][1] - bounds[i][0]);

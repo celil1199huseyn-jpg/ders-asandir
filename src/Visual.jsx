@@ -217,10 +217,11 @@ function EqLine({ line, shapes, start, frame, fps, size }) {
   const parts = String(line.text || '').split(/(\[[\w-]+\])/g).filter(Boolean);
   return (
     <div style={{ fontFamily: SERIF, fontSize: size, color: col(line.color, INK.line), opacity: k, transform: `translateY(${(1 - k) * 18}px)`,
-      display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: size * 0.35, justifyContent: 'center' }}>
+      display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: size * 0.35, justifyContent: 'center',
+      maxWidth: '100%', overflowWrap: 'anywhere', textAlign: 'center' }}>
       {parts.map((p, i) => {
         const m = /^\[([\w-]+)\]$/.exec(p);
-        return m ? <Icon key={i} s={shapes.find((x) => x.id === m[1])} size={size * 1.25} /> : <span key={i} style={{ whiteSpace: 'pre' }}>{p}</span>;
+        return m ? <Icon key={i} s={shapes.find((x) => x.id === m[1])} size={size * 1.25} /> : <span key={i} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{p}</span>;
       })}
     </div>
   );
@@ -249,8 +250,8 @@ export const Board = ({ s, frames, subject }) => {
   const full = !!s.full && vertical;
   SK = full ? 2.2 : (vertical ? 1.3 : 1.25);
   // the drawing fills the whole 9:16 frame (y from 0 to 178)
-  const boardSize = vertical ? width * 0.9 : height * 0.88;
-  const eqSize = vertical ? 54 : 40;
+  const boardSize = vertical ? width * 0.9 : height * 0.74;
+  const eqSize = vertical ? 44 : 30;
   const heading = s.heading ? (
     <div style={{ fontFamily: SANS, fontSize: vertical ? 46 : 38, fontWeight: 800, color: s.theme === 'paper' ? '#9a4f00' : PALETTE.yellow, textAlign: 'center',
       opacity: interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div>
@@ -290,7 +291,7 @@ export const Board = ({ s, frames, subject }) => {
       {heading}
       <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', justifyContent: 'center', gap: vertical ? 30 : 50, flex: 1, width: '100%' }}>
         {board}
-        {lines.length ? <div style={{ flex: vertical ? 'none' : 1 }}>{eqs}</div> : null}
+        {lines.length ? <div style={{ flex: vertical ? 'none' : 1, minWidth: 0, maxWidth: vertical ? '100%' : '48%' }}>{eqs}</div> : null}
       </div>
     </AbsoluteFill>
   );
