@@ -112,6 +112,7 @@ function Shape({ s, start, frame, fps }) {
     return <circle cx={+s.x || 0} cy={+s.y || 0} r={(+s.r || 1) * k} fill={stroke} style={g} />;
   }
   if (s.kind === 'atom') return <Atom el={s.el} x={+s.x || 50} y={+s.y || 50} r={+s.r || 5} k={spring({ frame: t, fps, config: { damping: 12 } })} />;
+  if (STICK_KINDS.includes(s.kind)) return <StickThing s={s} t={t} fps={fps} frame={frame} start={start} />;
   const d = shapePath(s);
   if (!d) return null;
   const filled = s.fill && !['line', 'arrow', 'arc', 'rightangle', 'graph'].includes(s.kind);
@@ -331,3 +332,97 @@ export const Reaction = ({ s, frames }) => {
     </AbsoluteFill>
   );
 };
+
+
+// ---------- minimal "stick figure" world (motivational / finance explainers) ----------
+// Everything is white-on-black with a soft glow. Units are board units (0..100).
+export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform'];
+const GLOW = 'drop-shadow(0 0 1.2px rgba(255,255,255,0.9)) drop-shadow(0 0 3px rgba(255,255,255,0.35))';
+
+// joint angles (degrees from straight down) for each pose; walking/climbing swing with phase
+function pose(name, ph) {
+  const sw = Math.sin(ph) * 28, sw2 = Math.sin(ph + Math.PI) * 28;
+  switch (name) {
+    case 'walk': return { la: sw, ra: sw2, ll: sw2 * 0.9, rl: sw * 0.9, knee: Math.abs(Math.sin(ph)) * 18, lean: 4 };
+    case 'run': return { la: sw * 1.8, ra: sw2 * 1.8, ll: sw2 * 1.4, rl: sw * 1.4, knee: Math.abs(Math.sin(ph)) * 40, lean: 12 };
+    case 'climb': return { la: 160 + sw * 0.6, ra: 160 + sw2 * 0.6, ll: 20 + sw * 0.8, rl: 20 + sw2 * 0.8, knee: 50, lean: 0 };
+    case 'cheer': return { la: 150 + Math.sin(ph * 2) * 10, ra: -150 - Math.sin(ph * 2) * 10, ll: 10, rl: -10, knee: 0, lean: 0 };
+    case 'sad': return { la: 8, ra: -8, ll: 4, rl: -4, knee: 0, lean: 0, head: 10 };
+    case 'sit': return { la: 40, ra: 40, ll: 85, rl: 85, knee: -80, lean: -10 };
+    case 'think': return { la: 10, ra: -140, ll: 4, rl: -4, knee: 0, lean: 0, head: -6 };
+    case 'push': return { la: 70 + sw * 0.2, ra: 70 + sw2 * 0.2, ll: sw2 * 0.9, rl: sw * 0.9, knee: Math.abs(Math.sin(ph)) * 18, lean: 25 };
+    default: return { la: 10, ra: -10, ll: 4, rl: -4, knee: 0, lean: 0 };
+  }
+}
+function Figure({ x, y, h = 16, name = 'stand', ph = 0, color = '#f2f4f8', dir = 1 }) {
+  // (x, y) = feet on the ground; h = height
+  const p = pose(name, ph); const u = h / 16;
+  const hip = [0, -7 * u], neck = [0, -13.2 * u];
+  const seg = (o, len, a) => [o[0] + Math.sin((a * Math.PI) / 180) * len, o[1] + Math.cos((a * Math.PI) / 180) * len];
+  const lk = seg(hip, 3.6 * u, p.ll), rk = seg(hip, 3.6 * u, p.rl);
+  const lf = seg(lk, 3.6 * u, p.ll - p.knee), rf = seg(rk, 3.6 * u, p.rl - p.knee);
+  const le = seg(neck, 3 * u, p.la), re = seg(neck, 3 * u, p.ra);
+  const lh = seg(le, 3 * u, p.la * 0.8), rh = seg(re, 3 * u, p.ra * 0.8);
+  const L = (a, b, k) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${dir} 1) rotate(${p.lean} 0 ${-7 * u})`} stroke={color} strokeWidth={1.05 * u} strokeLinecap="round" fill="none" style={{ filter: GLOW }}>
+      {L(hip, neck, 'b')}{L(hip, lk, 1)}{L(lk, lf, 2)}{L(hip, rk, 3)}{L(rk, rf, 4)}{L(neck, le, 5)}{L(le, lh, 6)}{L(neck, re, 7)}{L(re, rh, 8)}
+      <circle cx={0} cy={-15.4 * u + (p.head || 0) * 0.02 * u} r={1.9 * u} fill={color} stroke="none" />
+    </g>
+  );
+}
+function StickThing({ s, t, fps, frame, start }) {
+  const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const color = col(s.color, '#f2f4f8');
+  const k = interpolate(t, [0, fps * 0.6], [0, 1], { extrapolateRight: 'clamp' });
+  if (s.kind === 'ground') return <line x1={n(s.x1, 0)} y1={n(s.y, 80)} x2={n(s.x2, 100)} y2={n(s.y, 80)} stroke={color} strokeWidth={0.5} opacity={k} style={{ filter: GLOW }} />;
+  if (s.kind === 'platform') return <rect x={n(s.x, 40)} y={n(s.y, 60)} width={n(s.w, 20)} height={n(s.h, 20)} fill={col(s.fill, '#3a3d45')} stroke={color} strokeWidth={0.4} opacity={k} />;
+  if (s.kind === 'stairs') {
+    const x = n(s.x, 20), y = n(s.y, 80), w = n(s.w, 60), h = n(s.h, 50), m = Math.max(2, Math.min(30, n(s.steps, 8)));
+    const shown = Math.ceil(m * interpolate(t, [0, fps * 1.2], [0, 1], { extrapolateRight: 'clamp' }));
+    let d = `M ${x} ${y}`;
+    for (let i = 0; i < shown; i++) d += ` V ${y - (h * (i + 1)) / m} H ${x + (w * (i + 1)) / m}`;
+    return <path d={d} fill="none" stroke={color} strokeWidth={0.5} style={{ filter: GLOW }} />;
+  }
+  if (s.kind === 'ladder') {
+    const x = n(s.x, 40), y = n(s.y, 90), w = n(s.w, 12), h = n(s.h, 70), r = Math.max(3, Math.min(30, n(s.rungs, 12)));
+    return (<g stroke={color} strokeWidth={0.45} opacity={k} style={{ filter: GLOW }}>
+      <line x1={x} y1={y} x2={x} y2={y - h} /><line x1={x + w} y1={y} x2={x + w} y2={y - h} />
+      {Array.from({ length: r }, (_, i) => <line key={i} x1={x} x2={x + w} y1={y - (h * (i + 0.5)) / r} y2={y - (h * (i + 0.5)) / r} />)}
+    </g>);
+  }
+  if (s.kind === 'bar') { // grows from the ground; value label on top
+    const x = n(s.x, 45), y = n(s.y, 80), w = n(s.w, 8), h = n(s.h, 30);
+    const g = spring({ frame: t, fps, config: { damping: 18 }, durationInFrames: Math.round(fps * n(s.seconds, 1.2)) });
+    return (<g>
+      <defs><linearGradient id={`bg${s.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={col(s.fill, '#ffffff')} /><stop offset="1" stopColor={col(s.fill, '#ffffff')} stopOpacity={0.35} /></linearGradient></defs>
+      <rect x={x} y={y - h * g} width={w} height={h * g} fill={`url(#bg${s.id})`} rx={0.6} />
+      {s.label ? <text x={x + w / 2} y={y + 4} fill={INK.dim} fontSize={3} textAnchor="middle" fontFamily={SANS}>{s.label}</text> : null}
+      {s.value ? <text x={x + w / 2} y={y - h * g - 2} fill={color} fontSize={3.4} fontWeight={700} textAnchor="middle" fontFamily={SANS} opacity={g}>{s.value}</text> : null}
+    </g>);
+  }
+  if (s.kind === 'coin') {
+    const drop = spring({ frame: t, fps, config: { damping: 9 } });
+    const x = n(s.x, 50), y = n(s.y, 50) - (1 - drop) * 25;
+    return <g transform={`translate(${x} ${y})`} opacity={k}><circle r={n(s.r, 3)} fill="#ffc83d" stroke="#b8860b" strokeWidth={0.4} />
+      <text textAnchor="middle" dominantBaseline="central" fontSize={n(s.r, 3) * 1.1} fontWeight={900} fill="#7a5600" fontFamily={SANS}>$</text></g>;
+  }
+  if (s.kind === 'ball') { // a snowball that rolls along and grows (compounding)
+    const p = interpolate(t, [0, fps * n(s.seconds, 3)], [0, 1], { extrapolateRight: 'clamp' });
+    const r0 = n(s.r, 2), r1 = n(s.r2, r0 * 4), r = r0 + (r1 - r0) * p * p;
+    const x = n(s.x, 10) + (n(s.x2, 80) - n(s.x, 10)) * p, y = n(s.y, 80) - r;
+    return <g transform={`translate(${x} ${y}) rotate(${p * 720})`}><circle r={r} fill="url(#ballg)" />
+      <defs><radialGradient id="ballg" cx="0.35" cy="0.35"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#6d717a" /></radialGradient></defs></g>;
+  }
+  // figure: walks (or runs/climbs) along "path" [[x,y],...] while it moves; otherwise holds its pose
+  const path = Array.isArray(s.path) && s.path.length ? [[n(s.x, 50), n(s.y, 80)], ...s.path.map((q) => [n(q[0], 50), n(q[1], 80)])] : [[n(s.x, 50), n(s.y, 80)]];
+  const dur = Math.max(1, Math.round(fps * n(s.seconds, 2.5)));
+  const p = path.length > 1 ? interpolate(t, [0, dur], [0, 1], { extrapolateRight: 'clamp' }) : 0;
+  const segs = path.length - 1; const fi = Math.min(segs - 1, Math.floor(p * segs)); const fp = p * segs - fi;
+  const [x, y] = segs > 0 ? [path[fi][0] + (path[fi + 1][0] - path[fi][0]) * fp, path[fi][1] + (path[fi + 1][1] - path[fi][1]) * fp] : path[0];
+  const moving = segs > 0 && p < 1;
+  const name = moving ? (s.pose === 'run' || s.pose === 'climb' || s.pose === 'push' ? s.pose : 'walk') : (s.endPose || s.pose || 'stand');
+  const dir = segs > 0 && path[segs][0] < path[0][0] ? -1 : 1;
+  return <g opacity={k}><Figure x={x} y={y} h={n(s.size, 16)} name={name} ph={(frame - start) / fps * (s.pose === 'run' ? 14 : 8)} color={color} dir={dir} />
+    {s.label ? <text x={x} y={y - n(s.size, 16) * 1.25} fill={color} fontSize={3.2} textAnchor="middle" fontFamily={SANS}>{s.label}</text> : null}</g>;
+}
