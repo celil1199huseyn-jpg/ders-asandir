@@ -72,7 +72,16 @@ jobs:
           LESSON_CURRICULUM: pipeline/config/curriculum.json
           LESSON_PROGRESS_FILE: data/progress-${{ matrix.subject }}.json
           LESSON_OUT_DIR: out/lessons
-        run: node pipeline/lesson.js "${{ matrix.subject }}"
+        run: |
+          set +e
+          node pipeline/lesson.js "${{ matrix.subject }}" 2>&1 | tee lesson.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            # last lines as a public annotation, so the Telegram bot can show the reason
+            msg=$(grep -vE '^\s*$' lesson.log | tail -n 25 | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Ders hazirlanmadi::${msg}"
+          fi
+          exit $code
 
       - name: Videoları yüklə (release "lessons")
         env:
