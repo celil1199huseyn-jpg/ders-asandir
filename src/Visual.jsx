@@ -12,6 +12,7 @@ const interpolate = (x, inR, outR, o) => {
 };
 const spring = (o) => rSpring({ ...o, ...(o.durationInFrames !== undefined ? { durationInFrames: Math.max(1, Math.round(o.durationInFrames) || 1) } : {}) });
 
+let SK = 1; // size multiplier for stick figures / props (set per scene by Board)
 const INK = { bg: '#0b0d12', line: '#f2f4f8', dim: '#8b93a3' };
 const PALETTE = { white: '#f2f4f8', yellow: '#ffc83d', orange: '#d9944a', teal: '#2f8f7a', green: '#3ddc97',
   blue: '#4aa8ff', purple: '#8a6fb8', red: '#ff6b6b', pink: '#ff8fb1', gray: '#8b93a3' };
@@ -149,7 +150,8 @@ function Shape({ s, start, frame, fps }) {
   const g = { transform: `translate(${dx}px, ${dy}px)${rot || sc !== 1 ? ` translate(${ox}px, ${oy}px) rotate(${-rot}deg) scale(${sc}) translate(${-ox}px, ${-oy}px)` : ''}`, transformBox: 'view-box' };
   if (s.kind === 'text' || s.kind === 'label') {
     const o = interpolate(t, [0, fps * 0.5], [0, 1], { extrapolateRight: 'clamp' });
-    return <text x={+s.x || 0} y={+s.y || 0} fill={stroke} fontSize={+s.size || 5} fontFamily={s.italic === false ? SANS : SERIF} fontWeight={s.italic === false ? 700 : 400} fontStyle={s.italic === false ? 'normal' : 'italic'}
+    const fs0 = +s.size || 5; const fsz = SK > 2 ? Math.min(fs0 * 1.25, 90 / Math.max(3, String(s.text).length * 0.58)) : fs0;
+    return <text x={SK > 2 ? Math.max(fsz * String(s.text).length * 0.3 + 2, Math.min(100 - fsz * String(s.text).length * 0.3 - 2, +s.x || 0)) : (+s.x || 0)} y={+s.y || 0} fill={stroke} fontSize={fsz} fontFamily={s.italic === false ? SANS : SERIF} fontWeight={s.italic === false ? 700 : 400} fontStyle={s.italic === false ? 'normal' : 'italic'}
       textAnchor="middle" dominantBaseline="middle" opacity={o} style={g}>{s.text}</text>;
   }
   if (s.kind === 'counter') { // a number that ticks up/down live (counts, money, speed...)
@@ -157,8 +159,13 @@ function Shape({ s, start, frame, fps }) {
     const p = interpolate(t, [0, dur], [0, 1], { extrapolateRight: 'clamp' });
     const v = (Number(s.from) || 0) + ((Number(s.to) || 0) - (Number(s.from) || 0)) * ease(p);
     const d = Number.isFinite(Number(s.decimals)) ? Number(s.decimals) : 0;
-    return <text x={+s.x || 50} y={+s.y || 50} fill={stroke} fontSize={+s.size || 7} fontFamily={SERIF} fontWeight={700} textAnchor="middle" dominantBaseline="middle" style={g}>
-      {`${s.prefix || ''}${v.toFixed(d)}${s.suffix || ''}`}</text>;
+    const fmtN = (x) => (Math.abs(x) >= 1000 ? Number(x).toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : Number(x).toFixed(d));
+    const txt = `${s.prefix || ''}${fmtN(v)}${s.suffix || ''}`;
+    const maxLen = `${s.prefix || ''}${Math.max(Math.abs(+s.from || 0), Math.abs(+s.to || 0)).toFixed(d)}${s.suffix || ''}`.length;
+    const csz = SK > 2 ? Math.min((+s.size || 7) * 1.4, 88 / Math.max(3, maxLen * 0.62)) : (+s.size || 7);
+    const cx = SK > 2 ? Math.max(csz * maxLen * 0.31 + 2, Math.min(100 - csz * maxLen * 0.31 - 2, +s.x || 50)) : (+s.x || 50);
+    return <text x={cx} y={+s.y || 50} fill={stroke} fontSize={csz} fontFamily={SANS} fontWeight={800} textAnchor="middle" dominantBaseline="middle" style={{ ...g, filter: SK > 2 ? glowOf(stroke) : undefined }}>
+      {txt}</text>;
   }
   if (s.kind === 'point') {
     const k = spring({ frame: t, fps, config: { damping: 12 } });
@@ -239,8 +246,10 @@ export const Board = ({ s, frames, subject }) => {
     const b = sh.animUntil !== undefined ? startOf(+sh.animUntil) : endF;
     return interpolate(frame, [a, Math.max(a + 1, b)], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   };
-  const full = !!s.full && vertical; // the drawing fills the whole 9:16 frame (y from 0 to 178)
-  const boardSize = vertical ? width * 0.86 : height * 0.78;
+  const full = !!s.full && vertical;
+  SK = full ? 2.2 : (vertical ? 1.3 : 1.25);
+  // the drawing fills the whole 9:16 frame (y from 0 to 178)
+  const boardSize = vertical ? width * 0.9 : height * 0.88;
   const eqSize = vertical ? 54 : 40;
   const heading = s.heading ? (
     <div style={{ fontFamily: SANS, fontSize: vertical ? 46 : 38, fontWeight: 800, color: s.theme === 'paper' ? '#9a4f00' : PALETTE.yellow, textAlign: 'center',
@@ -266,7 +275,7 @@ export const Board = ({ s, frames, subject }) => {
         <div style={{ position: 'absolute', top: height * 0.1, left: 40, right: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
           {s.heading ? <div style={{ fontFamily: SANS, fontSize: 58, fontWeight: 800, color: '#ffffff', textAlign: 'center', textShadow: '0 0 18px rgba(255,255,255,0.35)',
             opacity: interpolate(frame, [0, 10], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div> : null}
-          {lines.map((l, i) => { const st = startOf(+l.step || 0); const o2 = interpolate(frame, [st, st + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+          {lines.map((l, i) => { if ((+l.step || 0) !== current) return null; const st = startOf(+l.step || 0); const o2 = interpolate(frame, [st, st + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
             return <div key={i} style={{ fontFamily: SANS, fontSize: 52, fontWeight: 700, color: col(l.color, '#ffc83d'), textAlign: 'center', opacity: o2,
               transform: `translateY(${(1 - o2) * 14}px)`, textShadow: '0 0 16px rgba(255,200,61,0.45)' }}>{live(l.text).replace(/\[[\w-]+\]/g, '')}</div>; })}
         </div>
@@ -465,7 +474,7 @@ function StickThing({ s, t, fps, frame, start }) {
   const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
   const color = col(s.color, '#f2f4f8');
   const k = interpolate(t, [0, fps * 0.6], [0, 1], { extrapolateRight: 'clamp' });
-  if (s.kind === 'ground') return <line x1={n(s.x1, 0)} y1={n(s.y, 80)} x2={n(s.x2, 100)} y2={n(s.y, 80)} stroke={color} strokeWidth={0.5} opacity={k} style={{ filter: glowOf(color) }} />;
+  if (s.kind === 'ground') return <line x1={n(s.x1, 0)} y1={n(s.y, 80)} x2={n(s.x2, 100)} y2={n(s.y, 80)} stroke={color} strokeWidth={0.5 * Math.sqrt(SK)} opacity={k} style={{ filter: glowOf(color) }} />;
   if (s.kind === 'platform') return <rect x={n(s.x, 40)} y={n(s.y, 60)} width={n(s.w, 20)} height={n(s.h, 20)} fill={col(s.fill, '#3a3d45')} stroke={color} strokeWidth={0.4} opacity={k} />;
   if (s.kind === 'trend') { // a stock-chart line drawn left to right: red when falling, gold when rising
     const vals = (Array.isArray(s.series) ? s.series : [5, 4, 6, 3, 7, 9]).map(Number).filter(Number.isFinite);
@@ -479,19 +488,19 @@ function StickThing({ s, t, fps, frame, start }) {
       const f = Math.min(1, upto - i); const a = P[i], b = P[i + 1];
       const e = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
       const c = vals[i + 1] < vals[i] ? col(s.down, '#ff3b3b') : col(s.up, '#ffc83d');
-      segs.push(<line key={i} x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={c} strokeWidth={n(s.width, 0.9)} strokeLinecap="round" style={{ filter: glowOf(c) }} />);
+      segs.push(<line key={i} x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={c} strokeWidth={n(s.width, 0.9) * Math.sqrt(SK)} strokeLinecap="round" style={{ filter: glowOf(c) }} />);
     }
     // optional rider: a figure standing on point "at" of the line (sad on a fall, cheering on a rise)
     const r = s.rider && Number.isFinite(Number(s.rider.at)) ? Math.max(0, Math.min(P.length - 1, Math.round(Number(s.rider.at)))) : null;
-    const rider = r !== null && upto >= r ? <Figure x={P[r][0]} y={P[r][1]} h={n(s.rider.size, 12)} name={s.rider.pose || 'stand'} ph={t / fps * 8} color={col(s.rider.color, '#ffc83d')} /> : null;
+    const rider = r !== null && upto >= r ? <Figure x={P[r][0]} y={P[r][1]} h={n(s.rider.size, 12) * SK} name={s.rider.pose || 'stand'} ph={t / fps * 8} color={col(s.rider.color, '#ffc83d')} /> : null;
     return <g>{segs}{rider}</g>;
   }
   if (s.kind === 'pile') { // a heap of gold coins (wealth)
-    const x = n(s.x, 50), y = n(s.y, 80), w = n(s.w, 24), m = Math.max(3, Math.min(60, n(s.count, 25)));
+    const x = n(s.x, 50), y = n(s.y, 80), w = n(s.w, 24), m = Math.max(3, Math.min(90, n(s.count, 25) * (SK > 2 ? 2 : 1)));
     const g2 = spring({ frame: t, fps, config: { damping: 16 } });
     const coins = Array.from({ length: m }, (_, i) => { const row = Math.floor(Math.sqrt(i * 2)); const off = ((i * 37) % 17) / 17 - 0.5;
-      return [x + off * w * (1 - row / 12), y - row * 1.6 * g2]; });
-    return <g style={{ filter: glowOf('#ffc83d') }}>{coins.map(([cx, cy], i) => <ellipse key={i} cx={cx} cy={cy} rx={1.6} ry={0.9} fill="#ffc83d" stroke="#9a6b00" strokeWidth={0.2} />)}</g>;
+      return [x + off * w * SK * (1 - row / 12), y - row * 1.6 * SK * g2]; });
+    return <g style={{ filter: glowOf('#ffc83d') }}>{coins.map(([cx, cy], i) => <ellipse key={i} cx={cx} cy={cy} rx={1.6 * SK} ry={0.9 * SK} fill="#ffc83d" stroke="#9a6b00" strokeWidth={0.2} />)}</g>;
   }
   if (s.kind === 'terrain') { // a hill / cliff / valley: points of the top edge, filled down to the bottom
     const pts = (Array.isArray(s.points) ? s.points : [[0, 80], [100, 80]]).map((q) => [n(q[0], 0), n(q[1], 80)]);
@@ -505,11 +514,11 @@ function StickThing({ s, t, fps, frame, start }) {
     const shown = Math.ceil(m * interpolate(t, [0, fps * 1.2], [0, 1], { extrapolateRight: 'clamp' }));
     let d = `M ${x} ${y}`;
     for (let i = 0; i < shown; i++) d += ` V ${y - (h * (i + 1)) / m} H ${x + (w * (i + 1)) / m}`;
-    return <path d={d} fill="none" stroke={color} strokeWidth={0.5} style={{ filter: glowOf(color) }} />;
+    return <path d={d} fill="none" stroke={color} strokeWidth={0.5 * Math.sqrt(SK)} style={{ filter: glowOf(color) }} />;
   }
   if (s.kind === 'ladder') {
     const x = n(s.x, 40), y = n(s.y, 90), w = n(s.w, 12), h = n(s.h, 70), r = Math.max(3, Math.min(30, n(s.rungs, 12)));
-    return (<g stroke={color} strokeWidth={0.45} opacity={k} style={{ filter: glowOf(color) }}>
+    return (<g stroke={color} strokeWidth={0.45 * Math.sqrt(SK)} opacity={k} style={{ filter: glowOf(color) }}>
       <line x1={x} y1={y} x2={x} y2={y - h} /><line x1={x + w} y1={y} x2={x + w} y2={y - h} />
       {Array.from({ length: r }, (_, i) => <line key={i} x1={x} x2={x + w} y1={y - (h * (i + 0.5)) / r} y2={y - (h * (i + 0.5)) / r} />)}
     </g>);
@@ -521,18 +530,18 @@ function StickThing({ s, t, fps, frame, start }) {
       <defs><linearGradient id={`bg${s.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={col(s.fill, '#ffffff')} /><stop offset="1" stopColor={col(s.fill, '#ffffff')} stopOpacity={0.35} /></linearGradient></defs>
       <rect x={x} y={y - h * g} width={w} height={h * g} fill={`url(#bg${s.id})`} rx={0.6} />
       {s.label ? <text x={x + w / 2} y={y + 4} fill={INK.dim} fontSize={3} textAnchor="middle" fontFamily={SANS}>{s.label}</text> : null}
-      {s.value ? <text x={x + w / 2} y={y - h * g - 2} fill={color} fontSize={3.4} fontWeight={700} textAnchor="middle" fontFamily={SANS} opacity={g}>{s.value}</text> : null}
+      {s.value ? <text x={x + w / 2} y={y - h * g - 2} fill={color} fontSize={3.4 * Math.min(SK, 1.8)} fontWeight={700} textAnchor="middle" fontFamily={SANS} opacity={g}>{s.value}</text> : null}
     </g>);
   }
   if (s.kind === 'coin') {
     const drop = spring({ frame: t, fps, config: { damping: 9 } });
     const x = n(s.x, 50), y = n(s.y, 50) - (1 - drop) * 25;
-    return <g transform={`translate(${x} ${y})`} opacity={k}><circle r={n(s.r, 3)} fill="#ffc83d" stroke="#b8860b" strokeWidth={0.4} />
-      <text textAnchor="middle" dominantBaseline="central" fontSize={n(s.r, 3) * 1.1} fontWeight={900} fill="#7a5600" fontFamily={SANS}>$</text></g>;
+    return <g transform={`translate(${x} ${y})`} opacity={k}><circle r={n(s.r, 3) * SK} fill="#ffc83d" stroke="#b8860b" strokeWidth={0.4} />
+      <text textAnchor="middle" dominantBaseline="central" fontSize={n(s.r, 3) * 1.1 * SK} fontWeight={900} fill="#7a5600" fontFamily={SANS}>$</text></g>;
   }
   if (s.kind === 'ball') { // a snowball that rolls along and grows (compounding)
     const p = interpolate(t, [0, fps * n(s.seconds, 3)], [0, 1], { extrapolateRight: 'clamp' });
-    const r0 = n(s.r, 2), r1 = n(s.r2, r0 * 4), r = r0 + (r1 - r0) * p * p;
+    const r0 = n(s.r, 2), r1 = n(s.r2, r0 * 4), r = (r0 + (r1 - r0) * p * p) * (SK > 2 ? 1.7 : 1);
     const x = n(s.x, 10) + (n(s.x2, 80) - n(s.x, 10)) * p, y = n(s.y, 80) - r;
     return <g transform={`translate(${x} ${y}) rotate(${p * 720})`}><circle r={r} fill="url(#ballg)" />
       <defs><radialGradient id="ballg" cx="0.35" cy="0.35"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#6d717a" /></radialGradient></defs></g>;
@@ -546,6 +555,6 @@ function StickThing({ s, t, fps, frame, start }) {
   const moving = segs > 0 && p < 1;
   const name = moving ? (s.pose === 'run' || s.pose === 'climb' || s.pose === 'push' ? s.pose : 'walk') : (s.endPose || s.pose || 'stand');
   const dir = segs > 0 && path[segs][0] < path[0][0] ? -1 : 1;
-  return <g opacity={k}><Figure x={x} y={y} h={n(s.size, 16)} name={name} ph={(frame - start) / fps * (s.pose === 'run' ? 14 : 8)} color={color} dir={dir} />
-    {s.label ? <text x={x} y={y - n(s.size, 16) * 1.25} fill={color} fontSize={3.2} textAnchor="middle" fontFamily={SANS}>{s.label}</text> : null}</g>;
+  return <g opacity={k}><Figure x={x} y={y} h={n(s.size, 16) * SK} name={name} ph={(frame - start) / fps * (s.pose === 'run' ? 14 : 8)} color={color} dir={dir} />
+    {s.label ? <text x={x} y={y - n(s.size, 16) * SK * 1.25} fill={color} fontSize={3.2 * Math.min(SK, 1.8)} textAnchor="middle" fontFamily={SANS}>{s.label}</text> : null}</g>;
 }
