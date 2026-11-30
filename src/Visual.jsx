@@ -4,7 +4,13 @@
 //  - reaction: chemistry - real atoms leave the reactant molecules and join into
 //              the products (atom counts are taken from the equation by code)
 import React from 'react';
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, interpolate as rInterpolate, spring as rSpring, useCurrentFrame, useVideoConfig } from 'remotion';
+// model-written numbers can give equal keyframes ([0,0]) or 0-length springs: never let that crash a render
+const interpolate = (x, inR, outR, o) => {
+  const r = []; inR.forEach((v, i) => { const n = Number.isFinite(v) ? v : 0; r.push(i ? Math.max(n, r[i - 1] + 1e-3) : n); });
+  return rInterpolate(Number.isFinite(x) ? x : 0, r, outR.map((v) => (Number.isFinite(v) ? v : 0)), o);
+};
+const spring = (o) => rSpring({ ...o, ...(o.durationInFrames !== undefined ? { durationInFrames: Math.max(1, Math.round(o.durationInFrames) || 1) } : {}) });
 
 const INK = { bg: '#0b0d12', line: '#f2f4f8', dim: '#8b93a3' };
 const PALETTE = { white: '#f2f4f8', yellow: '#ffc83d', orange: '#d9944a', teal: '#2f8f7a', green: '#3ddc97',
@@ -72,21 +78,57 @@ function graphPath(s) {
   const f = compileFn(s.fn); const x = +s.x || 10, y = +s.y || 10, w = +s.w || 80, h = +s.h || 60;
   const x0 = +s.xmin || 0, x1 = Number.isFinite(+s.xmax) && +s.xmax !== x0 ? +s.xmax : x0 + 10;
   const y0 = +s.ymin || 0, y1 = Number.isFinite(+s.ymax) && +s.ymax !== y0 ? +s.ymax : y0 + 10;
-  const pts = [];
-  for (let i = 0; i <= 120; i++) {
-    const vx = x0 + ((x1 - x0) * i) / 120; const vy = f(vx);
-    if (!Number.isFinite(vy)) continue;
-    const py = y + h - ((Math.min(Math.max(vy, y0), y1) - y0) / (y1 - y0)) * h;
-    pts.push(`${(x + (w * i) / 120).toFixed(2)} ${py.toFixed(2)}`);
+  // points outside [ymin, ymax] are left out (the curve leaves the box instead of running along its edge)
+  let d = ''; let pen = false;
+  for (let i = 0; i <= 240; i++) {
+    const vx = x0 + ((x1 - x0) * i) / 240; const vy = f(vx);
+    if (!Number.isFinite(vy) || vy < y0 - 1e-9 || vy > y1 + 1e-9) { pen = false; continue; }
+    const py = y + h - ((vy - y0) / (y1 - y0)) * h;
+    d += `${pen ? ' L' : ' M'} ${(x + (w * i) / 240).toFixed(2)} ${py.toFixed(2)}`; pen = true;
   }
-  return pts.length ? `M ${pts.join(' L ')}` : '';
+  return d.trim();
 }
 
+
+// ---------- continuous animation: keyframes ----------
+// Any numeric field of a shape may be a list of keyframes, e.g. "cx":[20,80,50] or "to":[0,360]:
+// it glides through them (eased) from the moment the shape is drawn until its "animUntil" step / the end of the scene.
+const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+export function kf(v, p) {
+  if (!Array.isArray(v) || !v.length || !v.every((x) => Number.isFinite(Number(x)))) return v;
+  if (v.length === 1) return Number(v[0]);
+  const q = Math.min(1, Math.max(0, p)) * (v.length - 1); const i = Math.min(v.length - 2, Math.floor(q));
+  return Number(v[i]) + (Number(v[i + 1]) - Number(v[i])) * ease(q - i);
+}
+const NO_KF = new Set(['points', 'path', 'morph', 'values', 'labels', 'lines', 'params', 'series']);
+export function resolveShape(sh, p, params) {
+  const out = {};
+  for (const [k, v] of Object.entries(sh)) out[k] = NO_KF.has(k) ? v : kf(v, p);
+  if (Array.isArray(sh.morph) && sh.morph.length && Array.isArray(sh.points)) { // polygon shape-shifting
+    const frames = [sh.points, ...sh.morph].filter((f) => Array.isArray(f) && f.length === sh.points.length);
+    if (frames.length > 1) out.points = sh.points.map((_, j) => [kf(frames.map((f) => f[j][0]), p), kf(frames.map((f) => f[j][1]), p)]);
+  }
+  if (sh.kind === 'graph' && params && typeof sh.fn === 'string') {
+    let fn = sh.fn;
+    for (const [name, val] of Object.entries(params)) if (/^[a-wyz]$/i.test(name)) fn = fn.replace(new RegExp(`(?<![a-z])${name}(?![a-z])`, 'gi'), `(${val})`);
+    out.fn = fn;
+  }
+  return out;
+}
+const fmtParam = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '?');
+
 // ---------- timing ----------
-const useStep = (frames, steps) => {
+// step k starts when the teacher starts sentence k (beats from the voice track); otherwise evenly spread
+const useStep = (frames, steps, beats) => {
   const frame = useCurrentFrame();
   const per = (frames * 0.85) / Math.max(1, steps);
-  return { frame, per, startOf: (k) => Math.round(Math.max(0, k) * per) };
+  const startOf = (k) => {
+    const i = Math.max(0, Math.round(k));
+    if (Array.isArray(beats) && beats.length) return Number.isFinite(beats[Math.min(i, beats.length - 1)]) ? beats[Math.min(i, beats.length - 1)] : Math.round(i * per);
+    return Math.round(i * per);
+  };
+  let current = 0; for (let k = 0; k < steps; k++) if (frame >= startOf(k)) current = k;
+  return { frame, per, startOf, current };
 };
 
 function Shape({ s, start, frame, fps }) {
@@ -101,11 +143,22 @@ function Shape({ s, start, frame, fps }) {
     const m = spring({ frame: frame - start - Math.round((Number(s.move.delay) || 1) * fps), fps, config: { damping: 200 }, durationInFrames: Math.round((Number(s.move.seconds) || 2) * fps) });
     dx = (Number(s.move.dx) || 0) * m; dy = (Number(s.move.dy) || 0) * m;
   }
-  const g = { transform: `translate(${dx}px, ${dy}px)` };
+  const rot = Number(s.rotate) || 0, sc = Number.isFinite(Number(s.scale)) ? Number(s.scale) : 1;
+  const ox = Number.isFinite(Number(s.ox)) ? +s.ox : (Number.isFinite(+s.cx) ? +s.cx : Number.isFinite(+s.x) ? +s.x : 50);
+  const oy = Number.isFinite(Number(s.oy)) ? +s.oy : (Number.isFinite(+s.cy) ? +s.cy : Number.isFinite(+s.y) ? +s.y : 50);
+  const g = { transform: `translate(${dx}px, ${dy}px)${rot || sc !== 1 ? ` translate(${ox}px, ${oy}px) rotate(${-rot}deg) scale(${sc}) translate(${-ox}px, ${-oy}px)` : ''}`, transformBox: 'view-box' };
   if (s.kind === 'text' || s.kind === 'label') {
     const o = interpolate(t, [0, fps * 0.5], [0, 1], { extrapolateRight: 'clamp' });
-    return <text x={+s.x || 0} y={+s.y || 0} fill={stroke} fontSize={+s.size || 5} fontFamily={SERIF} fontStyle={s.italic === false ? 'normal' : 'italic'}
+    return <text x={+s.x || 0} y={+s.y || 0} fill={stroke} fontSize={+s.size || 5} fontFamily={s.italic === false ? SANS : SERIF} fontWeight={s.italic === false ? 700 : 400} fontStyle={s.italic === false ? 'normal' : 'italic'}
       textAnchor="middle" dominantBaseline="middle" opacity={o} style={g}>{s.text}</text>;
+  }
+  if (s.kind === 'counter') { // a number that ticks up/down live (counts, money, speed...)
+    const dur = Math.max(1, Math.round(fps * (Number(s.seconds) || 2)));
+    const p = interpolate(t, [0, dur], [0, 1], { extrapolateRight: 'clamp' });
+    const v = (Number(s.from) || 0) + ((Number(s.to) || 0) - (Number(s.from) || 0)) * ease(p);
+    const d = Number.isFinite(Number(s.decimals)) ? Number(s.decimals) : 0;
+    return <text x={+s.x || 50} y={+s.y || 50} fill={stroke} fontSize={+s.size || 7} fontFamily={SERIF} fontWeight={700} textAnchor="middle" dominantBaseline="middle" style={g}>
+      {`${s.prefix || ''}${v.toFixed(d)}${s.suffix || ''}`}</text>;
   }
   if (s.kind === 'point') {
     const k = spring({ frame: t, fps, config: { damping: 12 } });
@@ -172,26 +225,59 @@ export const Board = ({ s, frames, subject }) => {
   const shapes = (s.shapes || []).filter((x) => x && x.kind);
   const lines = (s.lines || []).filter((x) => x && x.text);
   const steps = 1 + Math.max(0, ...shapes.map((x) => +x.step || 0), ...lines.map((x) => +x.step || 0));
-  const { frame, startOf } = useStep(frames, steps);
+  const { frame, startOf, current } = useStep(frames, steps, s.__beats);
+  const paper = s.theme === 'paper';
+  const endF = frames * 0.95;
+  // scene parameters (e.g. a, h, k of a parabola) glide through their keyframes over the scene; lines show them live: {h}
+  const pStart = startOf(1) || Math.round(frames * 0.15);
+  const pp = interpolate(frame, [pStart, endF], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const params = {}; for (const [k, v] of Object.entries(s.params || {})) params[k] = kf(Array.isArray(v) ? v : [v], pp);
+  const digits = Number.isFinite(Number(s.paramDigits)) ? Number(s.paramDigits) : 2;
+  const live = (txt) => String(txt).replace(/\{(\w+)\}/g, (m, k) => (k in params ? fmtParam(params[k], digits) : m));
+  const winOf = (sh) => {
+    const a = startOf(+sh.step || 0) + Math.round(fps * 0.9);
+    const b = sh.animUntil !== undefined ? startOf(+sh.animUntil) : endF;
+    return interpolate(frame, [a, Math.max(a + 1, b)], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  };
+  const full = !!s.full && vertical; // the drawing fills the whole 9:16 frame (y from 0 to 178)
   const boardSize = vertical ? width * 0.86 : height * 0.78;
   const eqSize = vertical ? 54 : 40;
   const heading = s.heading ? (
-    <div style={{ fontFamily: SANS, fontSize: vertical ? 46 : 38, fontWeight: 800, color: PALETTE.yellow, textAlign: 'center',
+    <div style={{ fontFamily: SANS, fontSize: vertical ? 46 : 38, fontWeight: 800, color: s.theme === 'paper' ? '#9a4f00' : PALETTE.yellow, textAlign: 'center',
       opacity: interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div>
   ) : null;
   const board = (
-    <svg width={boardSize} height={boardSize} viewBox="0 0 100 100" style={{ overflow: 'visible' }}>
+    <svg width={full ? width : boardSize} height={full ? height : boardSize} viewBox={full ? '0 0 100 178' : '0 0 100 100'}
+      style={full ? { position: 'absolute', inset: 0 } : { overflow: 'visible', filter: paper ? 'drop-shadow(0 10px 8px rgba(0,0,0,0.28))' : undefined }}>
       {shapes.map((sh, i) => (sh.until !== undefined && frame >= startOf(+sh.until)) ? null :
-        <Shape key={sh.id || i} s={sh} start={startOf(+sh.step || 0)} frame={frame} fps={fps} />)}
+        <g key={sh.id || i} style={(+sh.step || 0) === current && current > 0 ? { filter: `drop-shadow(0 0 ${1 + 0.8 * Math.sin(frame / 6)}px #ffc83d)` } : undefined}>
+          <Shape s={{ ...resolveShape(sh, winOf(sh), params), ...(paper && !sh.color ? { color: '#23262d' } : {}) }} start={startOf(+sh.step || 0)} frame={frame} fps={fps} /></g>)}
     </svg>
   );
   const eqs = (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      {lines.map((l, i) => <EqLine key={i} line={l} shapes={shapes} start={startOf(+l.step || 0) + Math.round(fps * 0.4)} frame={frame} fps={fps} size={eqSize} />)}
+      {lines.map((l, i) => <EqLine key={i} line={{ ...l, text: live(l.text), color: l.color || ((+l.step || 0) === current ? (paper ? '#b25e00' : 'yellow') : (paper ? '#23262d' : undefined)) }} shapes={shapes} start={startOf(+l.step || 0) + Math.round(fps * 0.3)} frame={frame} fps={fps} size={eqSize} />)}
     </div>
   );
+  if (full) { // cinematic short: drawing fills the frame, heading + captions float at the top (like a title card)
+    return (
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, #111216 0%, #030304 75%)' }}>
+        {board}
+        <div style={{ position: 'absolute', top: height * 0.1, left: 40, right: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+          {s.heading ? <div style={{ fontFamily: SANS, fontSize: 58, fontWeight: 800, color: '#ffffff', textAlign: 'center', textShadow: '0 0 18px rgba(255,255,255,0.35)',
+            opacity: interpolate(frame, [0, 10], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div> : null}
+          {lines.map((l, i) => { const st = startOf(+l.step || 0); const o2 = interpolate(frame, [st, st + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+            return <div key={i} style={{ fontFamily: SANS, fontSize: 52, fontWeight: 700, color: col(l.color, '#ffc83d'), textAlign: 'center', opacity: o2,
+              transform: `translateY(${(1 - o2) * 14}px)`, textShadow: '0 0 16px rgba(255,200,61,0.45)' }}>{live(l.text).replace(/\[[\w-]+\]/g, '')}</div>; })}
+        </div>
+      </AbsoluteFill>
+    );
+  }
   return (
-    <AbsoluteFill style={{ background: INK.bg, alignItems: 'center', justifyContent: 'center', padding: vertical ? '110px 40px' : '30px 60px' }}>
+    <AbsoluteFill style={{ background: paper ? 'radial-gradient(ellipse at 50% 40%, #ecebe6 0%, #cfccc4 60%, #a9a59c 100%)' : INK.bg, alignItems: 'center', justifyContent: 'center', padding: vertical ? '110px 40px' : '30px 60px' }}>
+      {paper ? <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.18, mixBlendMode: 'multiply' }}>
+        <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch" /></filter>
+        <rect width="100%" height="100%" filter="url(#grain)" /></svg> : null}
       {heading}
       <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', justifyContent: 'center', gap: vertical ? 30 : 50, flex: 1, width: '100%' }}>
         {board}
@@ -336,8 +422,12 @@ export const Reaction = ({ s, frames }) => {
 
 // ---------- minimal "stick figure" world (motivational / finance explainers) ----------
 // Everything is white-on-black with a soft glow. Units are board units (0..100).
-export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform'];
+export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform', 'trend', 'pile', 'terrain'];
 const GLOW = 'drop-shadow(0 0 1.2px rgba(255,255,255,0.9)) drop-shadow(0 0 3px rgba(255,255,255,0.35))';
+// glow in the figure's own colour (gold figures glow gold)
+const glowOf = (c) => { const h = String(c || '#ffffff').replace('#', ''); const v = h.length === 6 ? h : 'ffffff';
+  const r = parseInt(v.slice(0, 2), 16), g = parseInt(v.slice(2, 4), 16), b = parseInt(v.slice(4, 6), 16);
+  return `drop-shadow(0 0 1.2px rgba(${r},${g},${b},0.95)) drop-shadow(0 0 4px rgba(${r},${g},${b},0.45))`; };
 
 // joint angles (degrees from straight down) for each pose; walking/climbing swing with phase
 function pose(name, ph) {
@@ -351,7 +441,7 @@ function pose(name, ph) {
     case 'sit': return { la: 40, ra: 40, ll: 85, rl: 85, knee: -80, lean: -10 };
     case 'think': return { la: 10, ra: -140, ll: 4, rl: -4, knee: 0, lean: 0, head: -6 };
     case 'push': return { la: 70 + sw * 0.2, ra: 70 + sw2 * 0.2, ll: sw2 * 0.9, rl: sw * 0.9, knee: Math.abs(Math.sin(ph)) * 18, lean: 25 };
-    default: return { la: 10, ra: -10, ll: 4, rl: -4, knee: 0, lean: 0 };
+    default: return { la: 10 + Math.sin(ph * 0.35) * 5, ra: -10 - Math.sin(ph * 0.35) * 5, ll: 4, rl: -4, knee: 0, lean: Math.sin(ph * 0.2) * 1.5 };
   }
 }
 function Figure({ x, y, h = 16, name = 'stand', ph = 0, color = '#f2f4f8', dir = 1 }) {
@@ -365,7 +455,7 @@ function Figure({ x, y, h = 16, name = 'stand', ph = 0, color = '#f2f4f8', dir =
   const lh = seg(le, 3 * u, p.la * 0.8), rh = seg(re, 3 * u, p.ra * 0.8);
   const L = (a, b, k) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
   return (
-    <g transform={`translate(${x} ${y}) scale(${dir} 1) rotate(${p.lean} 0 ${-7 * u})`} stroke={color} strokeWidth={1.05 * u} strokeLinecap="round" fill="none" style={{ filter: GLOW }}>
+    <g transform={`translate(${x} ${y}) scale(${dir} 1) rotate(${p.lean} 0 ${-7 * u})`} stroke={color} strokeWidth={1.05 * u} strokeLinecap="round" fill="none" style={{ filter: glowOf(color) }}>
       {L(hip, neck, 'b')}{L(hip, lk, 1)}{L(lk, lf, 2)}{L(hip, rk, 3)}{L(rk, rf, 4)}{L(neck, le, 5)}{L(le, lh, 6)}{L(neck, re, 7)}{L(re, rh, 8)}
       <circle cx={0} cy={-15.4 * u + (p.head || 0) * 0.02 * u} r={1.9 * u} fill={color} stroke="none" />
     </g>
@@ -375,18 +465,51 @@ function StickThing({ s, t, fps, frame, start }) {
   const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
   const color = col(s.color, '#f2f4f8');
   const k = interpolate(t, [0, fps * 0.6], [0, 1], { extrapolateRight: 'clamp' });
-  if (s.kind === 'ground') return <line x1={n(s.x1, 0)} y1={n(s.y, 80)} x2={n(s.x2, 100)} y2={n(s.y, 80)} stroke={color} strokeWidth={0.5} opacity={k} style={{ filter: GLOW }} />;
+  if (s.kind === 'ground') return <line x1={n(s.x1, 0)} y1={n(s.y, 80)} x2={n(s.x2, 100)} y2={n(s.y, 80)} stroke={color} strokeWidth={0.5} opacity={k} style={{ filter: glowOf(color) }} />;
   if (s.kind === 'platform') return <rect x={n(s.x, 40)} y={n(s.y, 60)} width={n(s.w, 20)} height={n(s.h, 20)} fill={col(s.fill, '#3a3d45')} stroke={color} strokeWidth={0.4} opacity={k} />;
+  if (s.kind === 'trend') { // a stock-chart line drawn left to right: red when falling, gold when rising
+    const vals = (Array.isArray(s.series) ? s.series : [5, 4, 6, 3, 7, 9]).map(Number).filter(Number.isFinite);
+    const x = n(s.x, 0), y = n(s.y, 20), w = n(s.w, 100), h = n(s.h, 60);
+    const lo = Math.min(...vals), hi = Math.max(...vals); const span = hi - lo || 1;
+    const P = vals.map((v, i) => [x + (w * i) / Math.max(1, vals.length - 1), y + h - ((v - lo) / span) * h]);
+    const p = interpolate(t, [0, fps * n(s.seconds, 3)], [0, 1], { extrapolateRight: 'clamp' });
+    const upto = p * (P.length - 1);
+    const segs = [];
+    for (let i = 0; i < P.length - 1 && i < upto; i++) {
+      const f = Math.min(1, upto - i); const a = P[i], b = P[i + 1];
+      const e = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      const c = vals[i + 1] < vals[i] ? col(s.down, '#ff3b3b') : col(s.up, '#ffc83d');
+      segs.push(<line key={i} x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={c} strokeWidth={n(s.width, 0.9)} strokeLinecap="round" style={{ filter: glowOf(c) }} />);
+    }
+    // optional rider: a figure standing on point "at" of the line (sad on a fall, cheering on a rise)
+    const r = s.rider && Number.isFinite(Number(s.rider.at)) ? Math.max(0, Math.min(P.length - 1, Math.round(Number(s.rider.at)))) : null;
+    const rider = r !== null && upto >= r ? <Figure x={P[r][0]} y={P[r][1]} h={n(s.rider.size, 12)} name={s.rider.pose || 'stand'} ph={t / fps * 8} color={col(s.rider.color, '#ffc83d')} /> : null;
+    return <g>{segs}{rider}</g>;
+  }
+  if (s.kind === 'pile') { // a heap of gold coins (wealth)
+    const x = n(s.x, 50), y = n(s.y, 80), w = n(s.w, 24), m = Math.max(3, Math.min(60, n(s.count, 25)));
+    const g2 = spring({ frame: t, fps, config: { damping: 16 } });
+    const coins = Array.from({ length: m }, (_, i) => { const row = Math.floor(Math.sqrt(i * 2)); const off = ((i * 37) % 17) / 17 - 0.5;
+      return [x + off * w * (1 - row / 12), y - row * 1.6 * g2]; });
+    return <g style={{ filter: glowOf('#ffc83d') }}>{coins.map(([cx, cy], i) => <ellipse key={i} cx={cx} cy={cy} rx={1.6} ry={0.9} fill="#ffc83d" stroke="#9a6b00" strokeWidth={0.2} />)}</g>;
+  }
+  if (s.kind === 'terrain') { // a hill / cliff / valley: points of the top edge, filled down to the bottom
+    const pts = (Array.isArray(s.points) ? s.points : [[0, 80], [100, 80]]).map((q) => [n(q[0], 0), n(q[1], 80)]);
+    const bottom = n(s.bottom, 200);
+    const d = `M ${pts[0][0]} ${bottom} L ${pts.map((q) => q.join(' ')).join(' L ')} L ${pts[pts.length - 1][0]} ${bottom} Z`;
+    return <g opacity={k}><defs><linearGradient id={`tg${s.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a4d55" /><stop offset="1" stopColor="#0d0e11" /></linearGradient></defs>
+      <path d={d} fill={`url(#tg${s.id})`} stroke="#9aa0ab" strokeWidth={0.35} /></g>;
+  }
   if (s.kind === 'stairs') {
     const x = n(s.x, 20), y = n(s.y, 80), w = n(s.w, 60), h = n(s.h, 50), m = Math.max(2, Math.min(30, n(s.steps, 8)));
     const shown = Math.ceil(m * interpolate(t, [0, fps * 1.2], [0, 1], { extrapolateRight: 'clamp' }));
     let d = `M ${x} ${y}`;
     for (let i = 0; i < shown; i++) d += ` V ${y - (h * (i + 1)) / m} H ${x + (w * (i + 1)) / m}`;
-    return <path d={d} fill="none" stroke={color} strokeWidth={0.5} style={{ filter: GLOW }} />;
+    return <path d={d} fill="none" stroke={color} strokeWidth={0.5} style={{ filter: glowOf(color) }} />;
   }
   if (s.kind === 'ladder') {
     const x = n(s.x, 40), y = n(s.y, 90), w = n(s.w, 12), h = n(s.h, 70), r = Math.max(3, Math.min(30, n(s.rungs, 12)));
-    return (<g stroke={color} strokeWidth={0.45} opacity={k} style={{ filter: GLOW }}>
+    return (<g stroke={color} strokeWidth={0.45} opacity={k} style={{ filter: glowOf(color) }}>
       <line x1={x} y1={y} x2={x} y2={y - h} /><line x1={x + w} y1={y} x2={x + w} y2={y - h} />
       {Array.from({ length: r }, (_, i) => <line key={i} x1={x} x2={x + w} y1={y - (h * (i + 0.5)) / r} y2={y - (h * (i + 0.5)) / r} />)}
     </g>);
