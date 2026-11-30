@@ -2,7 +2,13 @@
 // backend (lesson.js). All numbers that are COMPUTED on screen (factor
 // trees, GCD/LCM, fractions, charts) are calculated here in code, never by AI.
 import React from 'react';
-import { AbsoluteFill, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Sequence, interpolate as rInterpolate, spring as rSpring, useCurrentFrame, useVideoConfig } from 'remotion';
+// model-written numbers can give equal keyframes ([0,0]) or 0-length springs: never let that crash a render
+const interpolate = (x, inR, outR, o) => {
+  const r = []; inR.forEach((v, i) => { const n = Number.isFinite(v) ? v : 0; r.push(i ? Math.max(n, r[i - 1] + 1e-3) : n); });
+  return rInterpolate(Number.isFinite(x) ? x : 0, r, outR.map((v) => (Number.isFinite(v) ? v : 0)), o);
+};
+const spring = (o) => rSpring({ ...o, ...(o.durationInFrames !== undefined ? { durationInFrames: Math.max(1, Math.round(o.durationInFrames) || 1) } : {}) });
 import { Board, Reaction } from './Visual.jsx';
 
 const C = {
@@ -36,7 +42,8 @@ const Appear = ({ delay = 0, children, style }) => {
   );
 };
 // spread `count` items over the scene, leaving the last 20% for reading
-const stagger = (i, count, total) => Math.round((i * total * 0.8) / Math.max(1, count));
+// item i appears when the teacher starts sentence i (beats come from the voice track); otherwise spread evenly
+const stagger = (i, count, total, s) => (s && Array.isArray(s.__beats) && Number.isFinite(s.__beats[i]) ? s.__beats[i] : Math.round((i * total * 0.8) / Math.max(1, count)));
 
 const Frame = ({ subject, children, heading }) => {
   const { width, height } = useVideoConfig();
@@ -69,7 +76,7 @@ const Title = ({ s, subject, grade }) => {
 const Explain = ({ s, subject, frames }) => (
   <Frame subject={subject} heading={s.heading}>
     {(s.bullets || []).map((b, i) => (
-      <Appear key={i} delay={stagger(i, s.bullets.length, frames)}>
+      <Appear key={i} delay={stagger(i, s.bullets.length, frames, s)}>
         <div style={{ display: 'flex', gap: 22, fontSize: 40, lineHeight: 1.35, marginBottom: 24 }}>
           <span style={{ color: C.accent, fontWeight: 900 }}>●</span><span>{b}</span>
         </div>
@@ -97,14 +104,14 @@ const Steps = ({ s, subject, frames }) => {
     <Frame subject={subject} heading={s.heading || 'Nümunə'}>
       <Appear><div style={{ fontSize: 40, background: C.panel, padding: '22px 32px', borderRadius: 18, marginBottom: 28 }}>{s.problem}</div></Appear>
       {(s.steps || []).map((st, i) => (
-        <Appear key={i} delay={stagger(i + 1, n, frames)}>
+        <Appear key={i} delay={stagger(i + 1, n, frames, s)}>
           <div style={{ fontSize: 38, marginBottom: 16, display: 'flex', gap: 18 }}>
             <span style={{ color: C.blue, fontWeight: 800 }}>{i + 1}.</span><span>{st}</span>
           </div>
         </Appear>
       ))}
       {s.answer ? (
-        <Appear delay={stagger(n - 1, n, frames) + 10}>
+        <Appear delay={stagger(n - 1, n, frames, s) + 10}>
           <div style={{ fontSize: 46, fontWeight: 900, color: C.green, marginTop: 18 }}>Cavab: {s.answer}</div>
         </Appear>
       ) : null}
@@ -251,7 +258,7 @@ const BarChart = ({ s, subject }) => {
 const Summary = ({ s, subject, frames }) => (
   <Frame subject={subject} heading={s.heading || 'Yadda saxla'}>
     {(s.points || []).map((p, i) => (
-      <Appear key={i} delay={stagger(i, s.points.length, frames)}>
+      <Appear key={i} delay={stagger(i, s.points.length, frames, s)}>
         <div style={{ fontSize: 40, background: C.panel, padding: '18px 28px', borderRadius: 16, marginBottom: 18, borderLeft: `8px solid ${C.green}` }}>✓ {p}</div>
       </Appear>
     ))}
@@ -304,20 +311,30 @@ const SCENES = { title: Title, explain: Explain, formula: Formula, steps: Steps,
   numberline: NumberLine, fraction: FractionPie, chart: BarChart, summary: Summary, molar: Molar,
   board: Board, reaction: Reaction };
 
+// a slow push-in on every scene: the picture is never completely still
+const Drift = ({ frames, children }) => {
+  const frame = useCurrentFrame();
+  const k = interpolate(frame, [0, frames], [1, 1.035], { extrapolateRight: 'clamp' });
+  return <AbsoluteFill style={{ transform: `scale(${k})` }}>{children}</AbsoluteFill>;
+};
+
 export const Lesson = ({ subject, grade, scenes }) => {
   const { fps } = useVideoConfig();
-  let from = 0;
+  // scene boundaries from the running total of seconds, so video and voice never drift apart
+  let acc = 0;
+  const bounds = scenes.map((s) => { const a = Math.round(acc * fps); acc += Number(s.seconds) || 4; return [a, Math.round(acc * fps)]; });
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       {scenes.map((s, i) => {
-        const frames = Math.max(1, Math.round((s.seconds || 4) * fps));
+        const from = bounds[i][0];
+        const frames = Math.max(1, bounds[i][1] - bounds[i][0]);
         const Comp = SCENES[s.type] || Explain;
+        const sc = { ...s, __beats: Array.isArray(s.beats) ? s.beats.map((b) => Math.round(Number(b) * fps)) : null };
         const el = (
           <Sequence key={i} from={from} durationInFrames={frames}>
-            <Comp s={s} subject={subject} grade={grade} frames={frames} />
+            <Drift frames={frames}><Comp s={sc} subject={subject} grade={grade} frames={frames} /></Drift>
           </Sequence>
         );
-        from += frames;
         return el;
       })}
     </AbsoluteFill>
