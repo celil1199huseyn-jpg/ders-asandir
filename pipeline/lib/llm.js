@@ -76,11 +76,16 @@ export function parseJsonLoose(text) {
   }
 }
 
+import { readFileSync } from 'node:fs';
+let IDEAL = '';
+try { IDEAL = readFileSync(new URL('../config/ideal.md', import.meta.url), 'utf8'); } catch { /* optional */ }
+
 export async function completeJSON(prompt, { system = DEFAULT_SYSTEM, maxTokens = 1500, temperature = 0.8, mock } = {}) {
   if (MOCK) {
     if (!mock) throw new Error('MOCK_AI=1 but this call has no mock');
     return mock();
   }
+  system = `${system}\n\n${IDEAL}`;
   const messages = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
   const errors = [];
   // Gemini (free AI Studio key) is the primary writer when configured.
