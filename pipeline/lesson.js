@@ -296,14 +296,16 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
   const parts = [];
   for (const [i, sc] of scenes.entries()) {
     const mine = sentences.map((x, j) => ({ ...x, j })).filter((x) => x.scene === i);
-    const beats = []; let t = 0.25; // a quarter second before the first word: the picture appears first
+    const beats = []; const subtitles = []; let t = 0.25; // a quarter second before the first word: the picture appears first
     const pieces = [];
     for (const [n, x] of mine.entries()) {
       beats.push(Number(t.toFixed(3)));
       const gap = n === mine.length - 1 ? 0.7 : 0.35;
       const piece = path.join(work, `${tag}-p${x.j}.wav`);
       await ffmpeg(['-i', clips[x.j], '-af', `adelay=${n === 0 ? 250 : 0}|${n === 0 ? 250 : 0},apad=pad_dur=${gap}`, '-ar', '24000', '-ac', '1', piece]);
-      t += (await probeDuration(clips[x.j])) + gap;
+      const spokenSeconds = await probeDuration(clips[x.j]);
+      subtitles.push({ text: x.text, start: beats[n], end: Number((beats[n] + spokenSeconds).toFixed(3)) });
+      t += spokenSeconds + gap;
       pieces.push(piece);
     }
     const lst = path.join(work, `${tag}-scene${i}.txt`);
@@ -311,6 +313,7 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
     const wav = path.join(work, `${tag}-vo-${i}.wav`);
     await ffmpeg(['-f', 'concat', '-safe', '0', '-i', lst, '-ar', '24000', '-ac', '1', wav]);
     sc.beats = beats;
+    sc.subtitles = subtitles;
     sc.seconds = await probeDuration(wav);
     parts.push(wav);
   }

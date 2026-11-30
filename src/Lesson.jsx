@@ -59,6 +59,25 @@ const Frame = ({ subject, children, heading }) => {
   );
 };
 
+// Sentence-level captions use the exact synthesized clip durations saved by
+// pipeline/lesson.js, so the text follows the teacher's actual delivery.
+const Captions = ({ s }) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const active = (s.subtitles || []).find((c) => frame / fps >= c.start && frame / fps < c.end);
+  if (!active) return null;
+  const vertical = height > width;
+  return (
+    <div style={{ position: 'absolute', left: vertical ? '7%' : '8%', right: vertical ? '18%' : '8%',
+      bottom: vertical ? height * 0.22 : height * 0.065, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+      <div style={{ maxWidth: '100%', padding: vertical ? '16px 22px' : '14px 22px', borderRadius: 14,
+        borderLeft: '5px solid #ffc83d', background: 'rgba(5, 11, 20, 0.86)', color: '#fff',
+        fontFamily: FONT, fontSize: vertical ? 38 : 34, fontWeight: 700, lineHeight: 1.24,
+        textAlign: 'center', textShadow: '0 2px 8px #000', overflowWrap: 'anywhere' }}>{active.text}</div>
+    </div>
+  );
+};
+
 // ---------- scenes ----------
 const Title = ({ s, subject, grade }) => {
   const k = useAppear(0);
@@ -367,6 +386,7 @@ export const Lesson = ({ subject, grade, scenes }) => {
           return (
             <Sequence key={i} from={from} durationInFrames={frames}>
               <Drift frames={frames}><Comp s={sc} subject={subject} grade={grade} frames={frames} /></Drift>
+              <Captions s={sc} />
             </Sequence>
           );
         })}
