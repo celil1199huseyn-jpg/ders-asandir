@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",
+    "esbuild": "^0.24.0",
     "dotenv": "^16.4.5",
     "ffmpeg-static": "^5.2.0",
     "ffprobe-static": "^3.1.0",
