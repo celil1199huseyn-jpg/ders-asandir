@@ -7,7 +7,7 @@
 import 'dotenv/config';
 import { writeLessonScene, installScenes, reviewScenes, selectThumbnail } from './gen-scenes.js';
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, writeFile, rm, mkdtemp, copyFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm, mkdtemp, copyFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
