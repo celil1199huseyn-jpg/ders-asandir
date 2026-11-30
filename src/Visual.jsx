@@ -431,10 +431,10 @@ export const Reaction = ({ s, frames }) => {
 
 // ---------- minimal "stick figure" world (motivational / finance explainers) ----------
 // Everything is white-on-black with a soft glow. Units are board units (0..100).
-export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform', 'trend', 'pile', 'terrain', 'jar'];
+export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform', 'trend', 'pile', 'terrain', 'jar', 'crate', 'grid'];
 const GLOW = 'drop-shadow(0 0 1.2px rgba(255,255,255,0.9)) drop-shadow(0 0 3px rgba(255,255,255,0.35))';
 // glow in the figure's own colour (gold figures glow gold)
-const glowOf = (c) => { const h = String(c || '#ffffff').replace('#', ''); const v = h.length === 6 ? h : 'ffffff';
+export const glowOf = (c) => { const h = String(c || '#ffffff').replace('#', ''); const v = h.length === 6 ? h : 'ffffff';
   const r = parseInt(v.slice(0, 2), 16), g = parseInt(v.slice(2, 4), 16), b = parseInt(v.slice(4, 6), 16);
   return `drop-shadow(0 0 1.2px rgba(${r},${g},${b},0.95)) drop-shadow(0 0 4px rgba(${r},${g},${b},0.45))`; };
 
@@ -453,7 +453,7 @@ function pose(name, ph) {
     default: return { la: 10 + Math.sin(ph * 0.35) * 5, ra: -10 - Math.sin(ph * 0.35) * 5, ll: 4, rl: -4, knee: 0, lean: Math.sin(ph * 0.2) * 1.5 };
   }
 }
-function Figure({ x, y, h = 16, name = 'stand', ph = 0, color = '#f2f4f8', dir = 1 }) {
+export function Figure({ x, y, h = 16, name = 'stand', ph = 0, color = '#f2f4f8', dir = 1 }) {
   // (x, y) = feet on the ground; h = height
   const p = pose(name, ph); const u = h / 16;
   const hip = [0, -7 * u], neck = [0, -13.2 * u];
@@ -509,21 +509,39 @@ function StickThing({ s, t, fps, frame, start }) {
     return <g opacity={k}><defs><linearGradient id={`tg${s.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a4d55" /><stop offset="1" stopColor="#0d0e11" /></linearGradient></defs>
       <path d={d} fill={`url(#tg${s.id})`} stroke="#9aa0ab" strokeWidth={0.35} /></g>;
   }
+  if (s.kind === 'grid') { // a habit calendar: cells light up one after another (consistency)
+    const x = n(s.x, 10), y = n(s.y, 90), w = n(s.w, 80), h = n(s.h, 50), cols = Math.max(2, Math.min(30, n(s.cols, 10))), rows = Math.max(1, Math.min(20, n(s.rows, 5)));
+    const total = cols * rows, p = interpolate(t, [0, fps * n(s.seconds, 4)], [0, 1], { extrapolateRight: 'clamp' }), lit = Math.floor(p * total);
+    const cw = w / cols, ch = h / rows; const c = col(s.color, '#ffc83d');
+    return <g opacity={k}>{Array.from({ length: total }, (_, i) => { const cx = x + (i % cols) * cw, cy = y + Math.floor(i / cols) * ch; const on = i < lit;
+      return <rect key={i} x={cx + cw * 0.08} y={cy + ch * 0.08} width={cw * 0.84} height={ch * 0.84} rx={cw * 0.15} fill={on ? c : 'none'} stroke={on ? c : '#444a55'} strokeWidth={0.35} style={on ? { filter: glowOf(c) } : undefined} />; })}</g>;
+  }
+  if (s.kind === 'crate') { // a heavy box that is pushed along a path
+    const path = (Array.isArray(s.path) && s.path.length ? [[n(s.x, 50), n(s.y, 80)], ...s.path.map((q) => [n(q[0], 50), n(q[1], 80)])] : [[n(s.x, 50), n(s.y, 80)]]);
+    const p = path.length > 1 ? interpolate(t, [0, Math.max(1, Math.round(fps * n(s.seconds, 3)))], [0, 1], { extrapolateRight: 'clamp' }) : 0;
+    const segs = path.length - 1; const fi = Math.min(Math.max(0, segs - 1), Math.floor(p * segs)); const fp = p * segs - fi;
+    const [x, y] = segs > 0 ? [path[fi][0] + (path[fi + 1][0] - path[fi][0]) * fp, path[fi][1] + (path[fi + 1][1] - path[fi][1]) * fp] : path[0];
+    const w = n(s.w, 14); const c = col(s.color, '#8b93a3');
+    return <g opacity={k} transform={`translate(${x} ${y})`}><rect x={-w / 2} y={-w} width={w} height={w} fill="#20232b" stroke={c} strokeWidth={0.6} style={{ filter: glowOf(c) }} />
+      <text y={-w / 2} textAnchor="middle" dominantBaseline="central" fontSize={w * 0.45} fontWeight={900} fill={c} fontFamily={SANS}>{String(s.label || '').slice(0, 6)}</text></g>;
+  }
   if (s.kind === 'jar') { // a glass jar that fills with gold coins; a "$5" coin drops in every beat
     const x = n(s.x, 50), yb = n(s.y, 150), w = n(s.w, 46), h = n(s.h, 62), secs = n(s.seconds, 5);
     const M = Math.max(4, Math.min(24, Math.round(secs / 0.4))), gap = (fps * secs) / M;
     const landed = Math.min(M, Math.max(0, Math.floor(t / gap)));
-    const lvl = (landed / M) * (h - 5);
+    const lvl = (s.drain ? 1 - landed / M : landed / M) * (h - 5);
     const i = Math.min(M - 1, landed); const ft = (t - i * gap) / gap; // fall progress of the coin in flight
     const topY = yb - h - 22, surf = yb - 2.5 - ((i + 1) / M) * (h - 5);
     const cy = topY + (surf - topY) * Math.min(1, Math.max(0, ft)) ** 2;
-    const flying = t < gap * M && ft >= 0;
+    const flying = !s.drain && t < gap * M && ft >= 0;
+    const leak = s.drain && t < gap * M ? ((t % gap) / gap) : -1;
     const gid = `jar${s.id || 'x'}`;
     return <g opacity={k}>
       <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe08a" /><stop offset="1" stopColor="#c98a00" /></linearGradient></defs>
       <rect x={x - w / 2 + 1.2} y={yb - 2.5 - lvl} width={w - 2.4} height={lvl} fill={`url(#${gid})`} opacity={0.92} style={{ filter: glowOf('#ffc83d') }} />
       <path d={`M ${x - w / 2 + 3} ${yb - h} H ${x - w / 2} V ${yb - 3} Q ${x - w / 2} ${yb} ${x - w / 2 + 3} ${yb} H ${x + w / 2 - 3} Q ${x + w / 2} ${yb} ${x + w / 2} ${yb - 3} V ${yb - h} H ${x + w / 2 - 3}`}
         fill="none" stroke="#ffffff" strokeWidth={0.7} strokeLinecap="round" style={{ filter: glowOf('#ffffff') }} />
+      {leak >= 0 ? <g transform={`translate(${x} ${yb + 2 + leak * 22})`}><circle r={3.6} fill="#ffc83d" stroke="#b8860b" strokeWidth={0.4} opacity={1 - leak * 0.7} style={{ filter: glowOf('#ffc83d') }} /></g> : null}
       {flying ? <g transform={`translate(${x + ((i * 7) % 9 - 4)} ${cy})`}><circle r={4.2} fill="#ffc83d" stroke="#b8860b" strokeWidth={0.4} style={{ filter: glowOf('#ffc83d') }} />
         <text textAnchor="middle" dominantBaseline="central" fontSize={4.2} fontWeight={900} fill="#7a5600" fontFamily={SANS}>{s.coinLabel || '$5'}</text></g> : null}
     </g>;
