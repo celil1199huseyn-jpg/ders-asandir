@@ -1,4 +1,4 @@
-// Finance Secrets Short: motivational animated story - NO voice: animation + short on-screen text + background music.
+// Finance Secrets Short: original stickman animation with natural American-English narration.
 //   node pipeline/finance.js            (env: FIN_TOPIC, VIDEO_BRIEF, FEEDBACK, PARENT_JOB)
 // Writes out/lessons/<stamp>-fin-short.mp4 (+ .json, -thumb-A.jpg) - the bot picks it up like a lesson.
 import 'dotenv/config';
@@ -11,6 +11,7 @@ import { completeJSON } from './lib/llm.js';
 import { ffmpeg, probeDuration } from './lib/ffmpeg.js';
 import { geminiRaw } from './lib/gemini.js';
 import { musicFor } from './lib/music.js';
+import { teacherVoice } from './lib/teacherVoice.js';
 import { authorStory, writeSceneCode, installScenes } from './gen-scenes.js';
 
 const REMOTION_DIR = path.resolve(process.env.REMOTION_DIR || path.join('..', '..', 'remotion-video'));
@@ -20,7 +21,7 @@ const KINDS = ['jar', 'figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pil
   'line', 'arrow', 'circle', 'rect', 'polygon', 'point', 'graph'];
 
 // The model does NOT draw: it picks ready-made RECIPES (clear, big, proven layouts) and fills in the words and numbers.
-const STYLE = `STYLE: pure black screen, ONE gold glowing stick-figure hero who appears in every scene, no voice, only animation + short English captions.
+const STYLE = `STYLE: pure black screen, ONE gold glowing stick-figure hero who appears in every scene, natural American-English narration and short English captions.
 The viewer must understand the story with the sound off. So every scene shows ONE literal cause-and-effect picture: money going into a jar, a person climbing stairs while the money counter grows, two people side by side with different results, a chart that dips and recovers.
 Never use generic headings like "The Problem" / "The Struggle" / "The Result": the heading is a concrete 2-4 word phrase ("$5 a day", "Same salary", "One bad day").`;
 
@@ -274,7 +275,7 @@ Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/sour
     v = await completeJSON(`Create a 20-45 second MOTIVATIONAL YouTube Short for "Finance Secrets": "${topic}".
 ${research ? `Research (use these real facts/numbers, do not invent others):\n${research}\n` : ''}
 ${process.env.VIDEO_BRIEF ? `Owner's notes (follow them): ${process.env.VIDEO_BRIEF}\n` : ''}${process.env.FEEDBACK ? `Owner's feedback on the previous version (MUST apply): ${process.env.FEEDBACK}\n` : ''}
-NO voice-over, only background music: the idea must be understood from the animation + short English captions.
+Write natural American-English narration for each scene. Keep the idea understandable from the animation + short English captions with sound off.
 Tell it as a small STORY with a turn: problem -> struggle -> the smart choice -> the result (motivating, hopeful).
 The first scene must hook in under 2 seconds (a striking picture + a bold 2-5 word caption). The last scene = a short memorable line.
 Use short on-screen words where they help: "+$5 per day", "Day 1", "Year 10", "$0 -> $100,000".
@@ -282,7 +283,7 @@ Use short on-screen words where they help: "+$5 per day", "Day 1", "Year 10", "$
 ${STYLE}
 ${SCHEMA}
 ${fix}
-Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #shorts","description":"2 sentences + 3 hashtags","tags":["..."],"scenes":[...]}`,
+Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #shorts","description":"2 sentences + 3 hashtags","tags":["..."],"narration":["one 8-20 word spoken line per scene"],"scenes":[...]}`,
       { maxTokens: 7000, temperature: 0.7, mock: () => ({ scenes: [] }) });
     errors = validate(v);
     if (errors.length) { console.warn(`   [check] attempt ${a + 1}: ${errors.slice(0, 5).join(' | ')}`); fix = `FIX THESE PROBLEMS FROM YOUR LAST TRY: ${errors.join('; ')}`; }
@@ -292,10 +293,17 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
 
   }
 
+  let narrationLines = scenes.map((scene) => scene.narration?.trim() || '');
+  if (narrationLines.some((line) => !line)) {
+    const response = await completeJSON(`Write one natural American-English narration line (8-20 words) for each Finance Secrets scene below. Keep claims limited to provided research and captions. Return JSON only: {"narration":["..."]}.\nTopic: ${topic}\nResearch: ${research || 'No verified research; avoid new numeric claims.'}\nScenes: ${JSON.stringify(scenes.map((s) => ({ heading: s.heading, captions: s.captions, seconds: s.seconds })))}\n`, { maxTokens: 1200, temperature: 0.5 });
+    if (!Array.isArray(response.narration) || response.narration.length !== scenes.length || response.narration.some((line) => typeof line !== 'string' || !line.trim())) throw new Error('Finance narration did not match the scene count');
+    narrationLines = response.narration;
+  }
+
   const work = await mkdtemp(path.join(tmpdir(), 'fin-'));
   try {
     // no voice; music only if FIN_MUSIC=1 (normally the owner adds music himself and sends the video back to the bot)
-    const total = scenes.reduce((a, sc) => a + sc.seconds, 0);
+    let total = scenes.reduce((a, sc) => a + sc.seconds, 0);
     let voice; let voiceUsed;
     if (process.env.FIN_MUSIC === '1') {
       console.log('[3/5] music...');
@@ -306,6 +314,13 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
       await ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', String(total), '-c:a', 'aac', '-b:a', '64k', voice]);
       voiceUsed = 'musiqisiz (musiqini sən əlavə edəcəksən)';
     }
+    const voicePack = await teacherVoice(narrationLines, work, 'finance-voice');
+    const voiceLengths = await Promise.all(voicePack.wavs.map((p) => probeDuration(p)));
+    for (let i = 0; i < scenes.length; i++) if (voiceLengths[i] > scenes[i].seconds - 0.25) scenes[i].seconds = Number((voiceLengths[i] + 0.55).toFixed(2));
+    total = scenes.reduce((a, sc) => a + sc.seconds, 0);
+    if (total > 58) throw new Error(`Narration exceeds the Short duration limit (${total.toFixed(1)} seconds)`);
+    const music = await musicFor(total, work, 'finance-music');
+    voiceUsed = `${voicePack.model} + ${music.source}`;
     console.log(`   -> ${voiceUsed}, ${total.toFixed(1)} s`);
     console.log('[4/5] animating (Remotion)...');
     const props = path.join(work, 'fin-props.json');
@@ -319,7 +334,15 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     await run('npx', ['remotion', 'render', 'src/index.jsx', comp, q(silent), `--props=${q(props)}`,
       `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
     const final = path.join(work, 'fin-final.mp4');
-    await ffmpeg(['-i', silent, '-i', voice, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', final]);
+    const audioInputs = voicePack.wavs.flatMap((audio) => ['-i', audio]);
+    audioInputs.push('-i', music.path);
+    const audioFilters = voicePack.wavs.map((_, i) => {
+      const delay = Math.round((scenes.slice(0, i).reduce((n, scene) => n + scene.seconds, 0) + 0.18) * 1000);
+      return `[${i + 1}:a]adelay=${delay}|${delay},volume=1[voice${i}]`;
+    });
+    audioFilters.push(`[${voicePack.wavs.length + 1}:a]volume=0.12[bed]`);
+    audioFilters.push(`${voicePack.wavs.map((_, i) => `[voice${i}]`).join('')}[bed]amix=inputs=${voicePack.wavs.length + 1}:duration=longest:normalize=0:dropout_transition=0,alimiter=limit=0.95,atrim=0:${total}[aout]`);
+    await ffmpeg(['-i', silent, ...audioInputs, '-filter_complex', audioFilters.join(';'), '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-t', String(total), '-movflags', '+faststart', final]);
 
     console.log('[5/5] saving...');
     await mkdir(OUT_DIR, { recursive: true });
@@ -328,7 +351,7 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     await copyFile(final, `${base}.mp4`);
     await ffmpeg(['-ss', '1.5', '-i', final, '-frames:v', '1', '-q:v', '3', `${base}-thumb-A.jpg`]);
     const seo = { title: (v.seoTitle || topic).slice(0, 95), description: v.description || '', tags: Array.isArray(v.tags) ? v.tags.slice(0, 15) : [], hashtags: [], commentCta: '' };
-    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { kind: 'finance', topic, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, seo, script: { scenes } }, null, 2));
+    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { kind: 'finance', topic, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, seo, script: { scenes, narration: narrationLines } }, null, 2));
     history.push({ topic, at: new Date().toISOString() });
     await mkdir(path.dirname(HISTORY), { recursive: true });
     await writeFile(HISTORY, JSON.stringify(history.slice(-300), null, 1));

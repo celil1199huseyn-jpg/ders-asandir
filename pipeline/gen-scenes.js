@@ -36,12 +36,12 @@ const EXAMPLE = `export default function Scene({ t, K }) {
 export async function authorStory({ topic, research, brief, feedback }) {
   return completeJSON(`You are the creative director of "Finance Secrets", an English YouTube Shorts channel. Topic: "${topic}".
 ${research ? `Real facts to use (do not invent other numbers):\n${research}\n` : ''}${brief ? `Owner's notes: ${brief}\n` : ''}${feedback ? `Owner's feedback on the last version (MUST apply): ${feedback}\n` : ''}
-Design a 25-40 second motivational video with NO voice: a viewer must fully understand it from the moving pictures + short captions, with the sound off.
+Design a 25-40 second motivational video with one natural American-English narration line for every scene. Keep the moving pictures + short captions understandable with the sound off.
 Plan 4-5 scenes that tell ONE story with ONE recurring gold stick-figure hero: hook (what is at stake) -> struggle / the smart habit shown as movement -> the result -> a memorable line.
 Every scene gets its OWN unique visual metaphor for exactly this idea (invent it; do not fall back on the usual jar/stairs unless it truly fits). One cause-and-effect action per scene; the objects are big and fill the screen.
 For each scene write "picture": a precise description of what is on screen and EXACTLY what moves when (with seconds), so a programmer can animate it.
 Return JSON: {"seoTitle":"<=70 chars, curiosity, ends with #shorts","description":"2 sentences + 3 hashtags","tags":["..."],
- "scenes":[{"heading":"2-4 words, concrete","seconds":6,"picture":"...","captions":[{"text":"1-6 words","from":0.3,"to":3},{"text":"...","from":3,"to":5.8}]}]}`,
+ "scenes":[{"heading":"2-4 words, concrete","seconds":6,"narration":"Natural spoken English, 8-20 words; no unsupported fact or number","picture":"...","captions":[{"text":"1-6 words","from":0.3,"to":3},{"text":"...","from":3,"to":5.8}]}]}`,
   { maxTokens: 5000, temperature: 0.9, mock: () => ({ scenes: [] }) });
 }
 
