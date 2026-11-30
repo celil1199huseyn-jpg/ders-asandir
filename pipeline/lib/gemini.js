@@ -1,10 +1,11 @@
 // Google Gemini (AI Studio free tier) - JSON text generation.
 // Used first when GEMINI_API_KEY is set; models are tried in order.
 // GEMINI_MODEL / GEMINI_FALLBACK_MODEL override the defaults.
-// Free-tier daily limits differ a lot per model: Flash-Lite allows far more
-// requests/day than Flash, so it goes first. Unknown names (404) are skipped.
+// Free-tier daily limits differ by model. Keep the fallback list to models
+// verified against the configured AI Studio key; stale aliases waste a full
+// render attempt and can trigger a paid-provider fallback unnecessarily.
 export const GEMINI_MODELS = (process.env.GEMINI_MODELS ||
-  'gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-2.5-flash-lite,gemini-3-flash,gemini-2.5-flash')
+  'gemini-3.1-flash-lite,gemini-3.5-flash-lite')
   .split(',').map((m) => m.trim()).filter(Boolean);
 const dead = new Set(); // models that 404'd or ran out of quota this process
 
