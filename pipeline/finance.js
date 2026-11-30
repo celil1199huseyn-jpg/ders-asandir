@@ -7,11 +7,11 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { completeJSON } from './lib/llm.js';
 import { ffmpeg, probeDuration } from './lib/ffmpeg.js';
 import { geminiRaw } from './lib/gemini.js';
 import { musicFor } from './lib/music.js';
-import { teacherVoice } from './lib/teacherVoice.js';
 import { authorStory, writeSceneCode, installScenes } from './gen-scenes.js';
 
 const REMOTION_DIR = path.resolve(process.env.REMOTION_DIR || path.join('..', '..', 'remotion-video'));
@@ -20,10 +20,85 @@ const HISTORY = path.resolve(process.env.FIN_HISTORY || path.join('data', 'finan
 const KINDS = ['jar', 'figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pile', 'ball', 'ground', 'platform', 'terrain', 'counter', 'text',
   'line', 'arrow', 'circle', 'rect', 'polygon', 'point', 'graph'];
 
+async function financeEdgeVoice(text, outPath) {
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(process.env.FIN_TTS_VOICE || 'en-US-AndrewMultilingualNeural', OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+  const { audioStream } = tts.toStream(text, { rate: '-5%' });
+  const chunks = [];
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Edge TTS timed out')), 60_000);
+    audioStream.on('data', (chunk) => chunks.push(chunk));
+    audioStream.on('end', () => { clearTimeout(timer); resolve(); });
+    audioStream.on('error', (error) => { clearTimeout(timer); reject(error); });
+  });
+  tts.close?.();
+  const audio = Buffer.concat(chunks);
+  if (audio.length < 1000) throw new Error('Edge TTS returned empty narration');
+  await writeFile(outPath, audio);
+  return outPath;
+}
+
 // The model does NOT draw: it picks ready-made RECIPES (clear, big, proven layouts) and fills in the words and numbers.
 const STYLE = `STYLE: pure black screen, ONE gold glowing stick-figure hero who appears in every scene, natural American-English narration and short English captions.
 The viewer must understand the story with the sound off. So every scene shows ONE literal cause-and-effect picture: money going into a jar, a person climbing stairs while the money counter grows, two people side by side with different results, a chart that dips and recovers.
 Never use generic headings like "The Problem" / "The Struggle" / "The Result": the heading is a concrete 2-4 word phrase ("$5 a day", "Same salary", "One bad day").`;
+
+const CFPB_SOURCE = 'https://www.consumerfinance.gov/an-essential-guide-to-building-an-emergency-fund/';
+const OFFLINE_FINANCE = (topic) => ({
+  topic,
+  seoTitle: 'One Surprise Bill Can Change Everything #shorts',
+  description: `A small emergency cushion can help a surprise expense stay a one-time problem. Based on CFPB consumer guidance; general education, not personal financial advice. ${CFPB_SOURCE}\n#personalfinance #saving #shorts`,
+  tags: ['emergency fund', 'personal finance', 'saving', 'money habits', 'financial education', 'shorts'],
+  sources: [CFPB_SOURCE],
+  scenes: [
+    { heading: 'The surprise', seconds: 7, narration: 'A sudden repair can arrive before payday, when every dollar already has a job.', picture: 'A receipt slams onto a road as the hero runs toward it.', captions: [{ text: 'A surprise bill', from: 0.2, to: 2.9 }, { text: 'Before payday', from: 3.1, to: 6.8 }] },
+    { heading: 'The costly patch', seconds: 7, narration: 'Putting it on credit may solve today’s problem, while interest and fees can make repayment harder.', picture: 'The hero pushes an oversized card that drags a heavy chain.', captions: [{ text: 'Credit can help now', from: 0.2, to: 2.9 }, { text: 'Interest adds weight', from: 3.1, to: 6.8 }] },
+    { heading: 'A buffer helps', seconds: 7, narration: 'The CFPB explains that emergency savings can reduce reliance on credit or loans for a shock.', picture: 'A gold reserve catches the falling bill before it hits the hero.', captions: [{ text: 'Savings absorb a shock', from: 0.2, to: 2.9 }, { text: 'Less pressure to borrow', from: 3.1, to: 6.8 }] },
+    { heading: 'Start small', seconds: 7, narration: 'Start with an amount that fits your budget, then rebuild the cushion after you use it.', picture: 'The hero places coins one by one to build a glowing safety wall.', captions: [{ text: 'Start with what fits', from: 0.2, to: 2.9 }, { text: 'Rebuild as you can', from: 3.1, to: 6.8 }] }
+  ]
+});
+
+const OFFLINE_SCENE_CODES = [
+`export default function Scene({ t, K }) {
+ const p = K.ease(Math.min(1, t / 1.5)); const billY = 50 + p * 45;
+ return <g>
+  <defs><linearGradient id="storm" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#30151d"/><stop offset="1" stopColor="#08090f"/></linearGradient></defs>
+  <rect x="0" y="56" width="100" height="122" fill="url(#storm)"/><path d="M0 146 Q28 139 48 148 T100 143" fill="none" stroke="#596170" strokeWidth="1"/>
+  <path d="M75 56 L68 82 L78 76 L71 99" fill="none" stroke="#ff5a6c" strokeWidth="1.2" opacity={0.45 + 0.35 * Math.sin(t * 7)}/>
+  <K.Figure x={18 + 20 * K.ease(Math.min(1,t/2))} y={147} size={18} pose={t < 1.7 ? 'run' : 'sad'} t={t} color="#ffc83d"/>
+  <g transform={"translate(67 " + billY + ") rotate(" + (Math.sin(t*2)*7) + ")"}><rect x="-12" y="-10" width="24" height="17" rx="1" fill="#f1f1ed" stroke="#ff697a" strokeWidth="1"/><path d="M-8 -4 H8 M-8 0 H2" stroke="#983b4a" strokeWidth="0.8"/><circle cx="7" cy="4" r="1.8" fill="#ffc83d"/></g>
+  <circle cx="67" cy="141" r={2 + p*5} fill="none" stroke="#ff697a" opacity={0.75-p*0.4}/>
+ </g>;
+}`,
+`export default function Scene({ t, K }) {
+ const drift = Math.sin(t*1.8)*2; const chain = Array.from({length:8},(_,i)=><ellipse key={i} cx={42+i*4} cy={127+Math.sin(t*2+i*.7)*1.6} rx="2.7" ry="1.25" transform={"rotate(-18 " + (42+i*4) + " " + (127+Math.sin(t*2+i*.7)*1.6) + ")"} fill="none" stroke="#ff6473" strokeWidth=".7"/>);
+ return <g><rect x="0" y="58" width="100" height="120" fill="#0b0a10"/><path d="M0 151 H100" stroke="#5b5360" strokeWidth="1"/>
+  <K.Figure x={19+drift} y={151} size={18} pose="push" t={t} color="#ffc83d"/>
+  <g transform={"translate("+(48+drift)+" "+(99+Math.sin(t*2)*2)+") rotate("+(-5+Math.sin(t)*4)+")"}><rect x="-20" y="-13" width="40" height="25" rx="3" fill="#151d2d" stroke="#6ac8ff" strokeWidth="1.2" style={{filter:K.glow('#6ac8ff')}}/><rect x="-15" y="-7" width="19" height="2" fill="#9be4ff" opacity=".8"/><rect x="-15" y="-2" width="28" height="1.5" fill="#5f718c"/><circle cx="14" cy="6" r="2.5" fill="#ffc83d"/><path d="M-13 13 v5 M13 13 v5" stroke="#a1acbc" strokeWidth="1"/></g>
+  {chain}<path d="M71 81 Q84 87 78 100 M78 100 l-4 -4 M78 100 l4 -4" fill="none" stroke="#ff6473" strokeWidth="1" opacity={.45+.4*Math.sin(t*3)}/>
+ </g>;
+}`,
+`export default function Scene({ t, K }) {
+ const rise = K.ease(Math.min(1,t/3)); const bill = 76-rise*39;
+ return <g><defs><radialGradient id="safe"><stop stopColor="#14352a"/><stop offset="1" stopColor="#070b10"/></radialGradient></defs><rect y="58" width="100" height="120" fill="url(#safe)"/>
+  <path d="M0 150 H100" stroke="#6b857e" strokeWidth="1"/>
+  <path d={"M50 75 L"+(70-rise*4)+" 88 V112 Q69 134 50 143 Q31 134 30 112 V88 Z"} fill="#124b38" stroke="#6ef0b1" strokeWidth="1.1" style={{filter:K.glow('#35d98e')}}/>
+  <path d="M50 88 L52 99 L62 100 L54 107 L57 118 L50 112 L43 118 L46 107 L38 100 L48 99 Z" fill="#b8ffe0" opacity={.45+.3*Math.sin(t*2)}/>
+  <g transform={"translate(78 "+bill+") rotate(10)"}><rect x="-7" y="-8" width="14" height="12" rx="1" fill="#f2f2ed" stroke="#ffc83d"/><path d="M-4 -3 H4 M-4 0 H1" stroke="#7d724d" strokeWidth=".6"/></g>
+  <K.Figure x={13+rise*7} y={150} size={17} pose={t<2?'walk':'think'} t={t} color="#ffc83d"/>
+ </g>;
+}`,
+`export default function Scene({ t, K }) {
+ const n=Math.min(8,Math.floor(t*1.4)); const climb=K.pathAt([[12,150],[30,140],[47,126],[64,112],[82,94]],K.ease(Math.min(1,t/5)));
+ return <g><rect y="58" width="100" height="120" fill="#101018"/><defs><linearGradient id="dawn" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#30220f"/><stop offset="1" stopColor="#111a22"/></linearGradient></defs>
+  <path d="M0 151 H100" stroke="#a18760" strokeWidth="1"/><path d="M10 151 L27 139 L43 139 L58 126 L74 126 L90 108 L100 108 V151 Z" fill="url(#dawn)" stroke="#ffc83d" strokeWidth=".6"/>
+  <K.Figure x={climb[0]} y={climb[1]} size={16} pose="climb" t={t} color="#ffc83d"/>
+  {Array.from({length:n},(_,i)=><K.Coin key={i} x={31+(i%4)*14} y={146-Math.floor(i/4)*7-(i%2)*2} r={2.8} label="$" opacity={.9}/>)}
+  <circle cx="81" cy="78" r={9+Math.sin(t*1.3)*1.4} fill="none" stroke="#ffc83d" strokeWidth=".8" opacity=".8" style={{filter:K.glow('#ffc83d')}}/>
+  <path d="M73 78 H89 M81 70 V86" stroke="#ffc83d" strokeWidth=".6"/>
+ </g>;
+}`
+];
 
 const SCHEMA = `Write 4-5 scenes. Each scene is one RECIPE (pick the best for the idea) with its numbers:
  {"recipe":"jar","heading":"$5 a day","captions":["Save $5 every day","Day 365: $1,825"],"from":0,"to":1825,"prefix":"$","startLabel":"Day 1","endLabel":"Day 365","coinLabel":"$5"}
@@ -229,7 +304,7 @@ async function main() {
   const history = await readJson(HISTORY, []);
   let topic = (process.env.FIN_TOPIC || '').trim();
   if (!topic) {
-    const pick = await completeJSON(`You run "Finance Secrets", an English YouTube Shorts channel about money mindset, saving, investing, side hustles and wealth habits (US/UK audience).
+    const pick = process.env.FIN_OFFLINE === '1' ? { topic: 'How an emergency fund can soften a surprise bill' } : await completeJSON(`You run "Finance Secrets", an English YouTube Shorts channel about money mindset, saving, investing, side hustles and wealth habits (US/UK audience).
 Pick ONE fresh, high-retention Short topic: a single money IDEA that can be shown as one visual metaphor with a stick figure (e.g. 'Why a $5 coffee costs you $50,000', 'The 24-hour rule before buying', 'Pay yourself first'). NOT a list ('5 ideas', 'top 10'), NO years, no news, no celebrities, no sports.
 Already made (do not repeat or rephrase): ${history.slice(-60).map((h) => h.topic).join(' | ') || 'none'}
 ${process.env.VIDEO_BRIEF ? `Owner's notes: ${process.env.VIDEO_BRIEF}` : ''}
@@ -239,7 +314,9 @@ Return JSON: {"topic":"..."}`, { maxTokens: 300, temperature: 0.9, mock: () => (
   console.log(`[1/5] topic: ${topic}`);
   // research the story with Google Search, so the facts and numbers are real
   let research = '';
-  try {
+  if (process.env.FIN_OFFLINE === '1') {
+    research = 'CFPB consumer guidance: emergency savings can help avoid relying on credit or loans for unexpected expenses; interest and fees can increase the cost. Source: ' + CFPB_SOURCE;
+  } else try {
     const r = await geminiRaw({ contents: [{ role: 'user', parts: [{ text: `Research for a 30-second motivational money YouTube Short about: "${topic}".
 Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/source) that make the point hit hard. Plain text, max 120 words.` }] }],
       tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 600, temperature: 0.4 } });
@@ -249,7 +326,11 @@ Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/sour
 
   console.log('[2/5] designing a unique animation for every scene (free-form)...');
   let free = null;
-  if (process.env.FIN_TEMPLATES !== '1') {
+  if (process.env.FIN_OFFLINE === '1') {
+    const story = OFFLINE_FINANCE(topic);
+    free = { story, codes: OFFLINE_SCENE_CODES };
+    console.log(`   -> ${story.scenes.length} original authored stickman scenes; AI provider usage disabled for this run`);
+  } else if (process.env.FIN_TEMPLATES !== '1') {
     try {
       const story = await authorStory({ topic, research, brief: process.env.VIDEO_BRIEF, feedback: process.env.FEEDBACK });
       const sc = (story.scenes || []).filter((x) => x && x.picture && Array.isArray(x.captions));
@@ -314,13 +395,13 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
       await ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', String(total), '-c:a', 'aac', '-b:a', '64k', voice]);
       voiceUsed = 'musiqisiz (musiqini sən əlavə edəcəksən)';
     }
-    const voicePack = await teacherVoice(narrationLines, work, 'finance-voice');
-    const voiceLengths = await Promise.all(voicePack.wavs.map((p) => probeDuration(p)));
+    const voicePaths = await Promise.all(narrationLines.map((line, i) => financeEdgeVoice(line, path.join(work, `finance-voice-${i}.mp3`))));
+    const voiceLengths = await Promise.all(voicePaths.map((p) => probeDuration(p)));
     for (let i = 0; i < scenes.length; i++) if (voiceLengths[i] > scenes[i].seconds - 0.25) scenes[i].seconds = Number((voiceLengths[i] + 0.55).toFixed(2));
     total = scenes.reduce((a, sc) => a + sc.seconds, 0);
     if (total > 58) throw new Error(`Narration exceeds the Short duration limit (${total.toFixed(1)} seconds)`);
     const music = await musicFor(total, work, 'finance-music');
-    voiceUsed = `${voicePack.model} + ${music.source}`;
+    voiceUsed = `${process.env.FIN_TTS_VOICE || 'en-US-AndrewMultilingualNeural'} (Edge Neural) + ${music.source}`;
     console.log(`   -> ${voiceUsed}, ${total.toFixed(1)} s`);
     console.log('[4/5] animating (Remotion)...');
     const props = path.join(work, 'fin-props.json');
@@ -334,14 +415,14 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     await run('npx', ['remotion', 'render', 'src/index.jsx', comp, q(silent), `--props=${q(props)}`,
       `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
     const final = path.join(work, 'fin-final.mp4');
-    const audioInputs = voicePack.wavs.flatMap((audio) => ['-i', audio]);
+    const audioInputs = voicePaths.flatMap((audio) => ['-i', audio]);
     audioInputs.push('-i', music.path);
-    const audioFilters = voicePack.wavs.map((_, i) => {
+    const audioFilters = voicePaths.map((_, i) => {
       const delay = Math.round((scenes.slice(0, i).reduce((n, scene) => n + scene.seconds, 0) + 0.18) * 1000);
       return `[${i + 1}:a]adelay=${delay}|${delay},volume=1[voice${i}]`;
     });
-    audioFilters.push(`[${voicePack.wavs.length + 1}:a]volume=0.12[bed]`);
-    audioFilters.push(`${voicePack.wavs.map((_, i) => `[voice${i}]`).join('')}[bed]amix=inputs=${voicePack.wavs.length + 1}:duration=longest:normalize=0:dropout_transition=0,alimiter=limit=0.95,atrim=0:${total}[aout]`);
+    audioFilters.push(`[${voicePaths.length + 1}:a]volume=0.12[bed]`);
+    audioFilters.push(`${voicePaths.map((_, i) => `[voice${i}]`).join('')}[bed]amix=inputs=${voicePaths.length + 1}:duration=longest:normalize=0:dropout_transition=0,alimiter=limit=0.95,atrim=0:${total}[aout]`);
     await ffmpeg(['-i', silent, ...audioInputs, '-filter_complex', audioFilters.join(';'), '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-t', String(total), '-movflags', '+faststart', final]);
 
     console.log('[5/5] saving...');
@@ -351,7 +432,7 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     await copyFile(final, `${base}.mp4`);
     await ffmpeg(['-ss', '1.5', '-i', final, '-frames:v', '1', '-q:v', '3', `${base}-thumb-A.jpg`]);
     const seo = { title: (v.seoTitle || topic).slice(0, 95), description: v.description || '', tags: Array.isArray(v.tags) ? v.tags.slice(0, 15) : [], hashtags: [], commentCta: '' };
-    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { kind: 'finance', topic, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, seo, script: { scenes, narration: narrationLines } }, null, 2));
+    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { kind: 'finance', topic, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, sources: v.sources || (research ? [CFPB_SOURCE] : []), seo, script: { scenes, narration: narrationLines } }, null, 2));
     history.push({ topic, at: new Date().toISOString() });
     await mkdir(path.dirname(HISTORY), { recursive: true });
     await writeFile(HISTORY, JSON.stringify(history.slice(-300), null, 1));
