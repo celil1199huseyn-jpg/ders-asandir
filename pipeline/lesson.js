@@ -85,6 +85,16 @@ function validate(lesson, minScenes = 14) {
   return errors;
 }
 
+// Last resort: drop only the scenes that fail a check (a wrong number never reaches the screen).
+function repair(lesson, minScenes) {
+  if (!Array.isArray(lesson?.scenes)) return false;
+  const kept = lesson.scenes.filter((sc) => !validate({ scenes: [sc] }, 0).length);
+  if (kept.length < minScenes || kept.length === lesson.scenes.length) return false;
+  console.warn(`   [check] removed ${lesson.scenes.length - kept.length} scene(s) with errors`);
+  lesson.scenes = kept;
+  return !validate(lesson, minScenes).length;
+}
+
 const SCHEMA = `Scene types (use the fields exactly; every scene ALSO has "narration" = what the teacher says, in Azerbaijani):
 - {"type":"title","title":"...","subtitle":"..."}  (second scene only, right after the hook)
 - {"type":"explain","heading":"...","bullets":["short line", ...max 4]}
@@ -165,6 +175,7 @@ Return JSON: {"seoTitle":"Shorts başlığı (<= 80 simvol)","scenes":[...]}`, {
     errors = validate(short, 5);
     if (errors.length) fix = `ƏVVƏLKİ CƏHDDƏ SƏHVLƏR: ${errors.slice(0, 10).join('; ')}`;
   }
+  if (errors.length && repair(short, 5)) errors = [];
   if (errors.length) throw new Error(`Short failed verification: ${errors.slice(0, 3).join(' | ')}`);
   return short;
 }
@@ -210,6 +221,7 @@ Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 
       fix = `ƏVVƏLKİ CƏHDDƏ BU SƏHVLƏR TAPILDI, DÜZƏLT: ${errors.slice(0, 12).join('; ')}`;
     }
   }
+  if (errors.length && repair(lesson, 12)) errors = [];
   if (errors.length) throw new Error(`Lesson failed verification: ${errors.slice(0, 5).join(' | ')}`);
   console.log(`   -> ${lesson.scenes.length} scenes, all calculations verified`);
 
