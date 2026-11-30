@@ -29,8 +29,6 @@ export default makeScene2D(function* (view) {
   const floor = createRef<Line>();
   const board = createRef<Rect>();
   view.add(<Node ref={cam} />);
-  const hero = addStickman(cam(), -520, 210);
-  const friend = addStickman(cam(), 540, 210, CYAN);
   const tenObjects = Array.from({length: 10}, (_, i) => createRef<Circle>());
   const bundle = createRef<Rect>();
   const pulse = createRef<Circle>();
@@ -43,6 +41,10 @@ export default makeScene2D(function* (view) {
     <Circle ref={pulse} x={-40} y={30} size={30} stroke={GREEN} lineWidth={7} opacity={0}/>
     <Circle ref={dayLamp} x={690} y={-320} size={120} fill="#ffbb6b" shadowColor="#ffbb6b" shadowBlur={30}/>
   </>);
+
+  // Draw the people after the full-bleed scene backdrop and props.
+  const hero = addStickman(cam(), -520, 210);
+  const friend = addStickman(cam(), 540, 210, CYAN);
 
   // Enter, notice, and point at the loose counters; facial/head aim, reach and lean carry the lesson.
   yield* all(hero.root().position.x(-535, 1.0), hero.legL().rotation(-26, .45).to(18,.45), hero.legR().rotation(24,.45).to(-18,.45));

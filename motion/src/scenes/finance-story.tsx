@@ -31,9 +31,6 @@ export default makeScene2D(function* (view) {
   view.fill(NIGHT);
   const cam = createRef<Node>();
   view.add(<Node ref={cam}/>);
-  const hero = person(cam(), -265, 630, GOLD);
-  const lender = person(cam(), 520, 650, '#6D8CA3');
-  const mechanic = person(cam(), 510, 650, CYAN);
   const car = createRef<Node>();
   const tire = createRef<Circle>();
   const tireMark = createRef<Line>();
@@ -48,9 +45,6 @@ export default makeScene2D(function* (view) {
   const sun = createRef<Circle>();
   const moon = createRef<Circle>();
   const rim = createRef<Circle>();
-  lender.root().opacity(0);
-  mechanic.root().opacity(0);
-
   cam().add(
     <>
       <Rect width={1080} height={1920} fill={NIGHT}/>
@@ -89,6 +83,14 @@ export default makeScene2D(function* (view) {
       <Circle ref={moon} x={-420} y={-420} size={105} fill="#D7ECFF" opacity={0} shadowColor="#B3D8FF" shadowBlur={52}/>
     </>
   );
+
+  // Foreground people are added after the full-bleed set so the background
+  // never paints over the character silhouettes.
+  const hero = person(cam(), -265, 630, GOLD);
+  const lender = person(cam(), 520, 650, '#6D8CA3');
+  const mechanic = person(cam(), 510, 650, CYAN);
+  lender.root().opacity(0);
+  mechanic.root().opacity(0);
 
   // Payday money visibly disappears into immediate needs; a sudden puncture creates the crisis.
   yield* all(hero.root().position.x(-265, 0.6), hero.leftLeg().rotation(-18,.4).to(15,.4), hero.rightLeg().rotation(18,.4).to(-15,.4));
