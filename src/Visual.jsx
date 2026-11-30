@@ -273,10 +273,10 @@ export const Board = ({ s, frames, subject }) => {
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, #111216 0%, #030304 75%)' }}>
         {board}
         <div style={{ position: 'absolute', top: height * 0.1, left: 40, right: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          {s.heading ? <div style={{ fontFamily: SANS, fontSize: 58, fontWeight: 800, color: '#ffffff', textAlign: 'center', textShadow: '0 0 18px rgba(255,255,255,0.35)',
+          {s.heading ? <div style={{ fontFamily: SANS, fontSize: 52, fontWeight: 800, color: '#ffffff', textAlign: 'center', textShadow: '0 0 18px rgba(255,255,255,0.35)',
             opacity: interpolate(frame, [0, 10], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div> : null}
           {lines.map((l, i) => { if ((+l.step || 0) !== current) return null; const st = startOf(+l.step || 0); const o2 = interpolate(frame, [st, st + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-            return <div key={i} style={{ fontFamily: SANS, fontSize: 52, fontWeight: 700, color: col(l.color, '#ffc83d'), textAlign: 'center', opacity: o2,
+            return <div key={i} style={{ fontFamily: SANS, fontSize: 46, fontWeight: 700, color: col(l.color, '#ffc83d'), textAlign: 'center', opacity: o2,
               transform: `translateY(${(1 - o2) * 14}px)`, textShadow: '0 0 16px rgba(255,200,61,0.45)' }}>{live(l.text).replace(/\[[\w-]+\]/g, '')}</div>; })}
         </div>
       </AbsoluteFill>
@@ -431,7 +431,7 @@ export const Reaction = ({ s, frames }) => {
 
 // ---------- minimal "stick figure" world (motivational / finance explainers) ----------
 // Everything is white-on-black with a soft glow. Units are board units (0..100).
-export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform', 'trend', 'pile', 'terrain'];
+export const STICK_KINDS = ['figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform', 'trend', 'pile', 'terrain', 'jar'];
 const GLOW = 'drop-shadow(0 0 1.2px rgba(255,255,255,0.9)) drop-shadow(0 0 3px rgba(255,255,255,0.35))';
 // glow in the figure's own colour (gold figures glow gold)
 const glowOf = (c) => { const h = String(c || '#ffffff').replace('#', ''); const v = h.length === 6 ? h : 'ffffff';
@@ -508,6 +508,25 @@ function StickThing({ s, t, fps, frame, start }) {
     const d = `M ${pts[0][0]} ${bottom} L ${pts.map((q) => q.join(' ')).join(' L ')} L ${pts[pts.length - 1][0]} ${bottom} Z`;
     return <g opacity={k}><defs><linearGradient id={`tg${s.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a4d55" /><stop offset="1" stopColor="#0d0e11" /></linearGradient></defs>
       <path d={d} fill={`url(#tg${s.id})`} stroke="#9aa0ab" strokeWidth={0.35} /></g>;
+  }
+  if (s.kind === 'jar') { // a glass jar that fills with gold coins; a "$5" coin drops in every beat
+    const x = n(s.x, 50), yb = n(s.y, 150), w = n(s.w, 46), h = n(s.h, 62), secs = n(s.seconds, 5);
+    const M = Math.max(4, Math.min(24, Math.round(secs / 0.4))), gap = (fps * secs) / M;
+    const landed = Math.min(M, Math.max(0, Math.floor(t / gap)));
+    const lvl = (landed / M) * (h - 5);
+    const i = Math.min(M - 1, landed); const ft = (t - i * gap) / gap; // fall progress of the coin in flight
+    const topY = yb - h - 22, surf = yb - 2.5 - ((i + 1) / M) * (h - 5);
+    const cy = topY + (surf - topY) * Math.min(1, Math.max(0, ft)) ** 2;
+    const flying = t < gap * M && ft >= 0;
+    const gid = `jar${s.id || 'x'}`;
+    return <g opacity={k}>
+      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe08a" /><stop offset="1" stopColor="#c98a00" /></linearGradient></defs>
+      <rect x={x - w / 2 + 1.2} y={yb - 2.5 - lvl} width={w - 2.4} height={lvl} fill={`url(#${gid})`} opacity={0.92} style={{ filter: glowOf('#ffc83d') }} />
+      <path d={`M ${x - w / 2 + 3} ${yb - h} H ${x - w / 2} V ${yb - 3} Q ${x - w / 2} ${yb} ${x - w / 2 + 3} ${yb} H ${x + w / 2 - 3} Q ${x + w / 2} ${yb} ${x + w / 2} ${yb - 3} V ${yb - h} H ${x + w / 2 - 3}`}
+        fill="none" stroke="#ffffff" strokeWidth={0.7} strokeLinecap="round" style={{ filter: glowOf('#ffffff') }} />
+      {flying ? <g transform={`translate(${x + ((i * 7) % 9 - 4)} ${cy})`}><circle r={4.2} fill="#ffc83d" stroke="#b8860b" strokeWidth={0.4} style={{ filter: glowOf('#ffc83d') }} />
+        <text textAnchor="middle" dominantBaseline="central" fontSize={4.2} fontWeight={900} fill="#7a5600" fontFamily={SANS}>{s.coinLabel || '$5'}</text></g> : null}
+    </g>;
   }
   if (s.kind === 'stairs') {
     const x = n(s.x, 20), y = n(s.y, 80), w = n(s.w, 60), h = n(s.h, 50), m = Math.max(2, Math.min(30, n(s.steps, 8)));
