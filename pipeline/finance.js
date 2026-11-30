@@ -221,8 +221,12 @@ Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/sour
       await writeFile(props, JSON.stringify({ items: scenes.map((x, i) => ({ seconds: x.seconds, index: i })) }));
     } else await writeFile(props, JSON.stringify({ subject: 'Finance', grade: 0, title: topic, scenes }));
     const q = (x) => (process.platform === 'win32' ? `"${x}"` : x);
-    await run('npx', ['remotion', 'render', 'src/index.jsx', comp, q(silent), `--props=${q(props)}`,
-      `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
+    if (!motionCanvasPreview) {
+      await run('npx', ['remotion', 'render', 'src/index.jsx', comp, q(silent), `--props=${q(props)}`,
+        `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
+    } else {
+      console.log('   -> Motion Canvas video is the visual master; Remotion still renders the designed thumbnail variants.');
+    }
     const final = path.join(work, 'fin-final.mp4');
     const audioInputs = voicePack.wavs.flatMap((audio) => ['-i', audio]);
     if (music) audioInputs.push('-i', music.path);
