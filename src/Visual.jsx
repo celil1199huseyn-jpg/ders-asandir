@@ -257,7 +257,7 @@ export const Board = ({ s, frames, subject }) => {
       opacity: interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div>
   ) : null;
   const board = (
-    <svg width={full ? width : boardSize} height={full ? height : boardSize} viewBox={full ? '0 0 100 178' : '0 0 100 100'}
+    <svg width={full ? '100%' : boardSize} height={full ? '100%' : boardSize} viewBox={full ? '0 0 100 178' : '0 0 100 100'}
       style={full ? { position: 'absolute', inset: 0 } : { overflow: 'visible', filter: paper ? 'drop-shadow(0 10px 8px rgba(0,0,0,0.28))' : undefined }}>
       {shapes.map((sh, i) => (sh.until !== undefined && frame >= startOf(+sh.until)) ? null :
         <g key={sh.id || i} style={(+sh.step || 0) === current && current > 0 ? { filter: `drop-shadow(0 0 ${1 + 0.8 * Math.sin(frame / 6)}px #ffc83d)` } : undefined}>
