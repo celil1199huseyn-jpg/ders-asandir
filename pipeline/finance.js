@@ -121,10 +121,18 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
 
   const work = await mkdtemp(path.join(tmpdir(), 'fin-'));
   try {
-    console.log('[3/5] music...');
+    // no voice; music only if FIN_MUSIC=1 (normally the owner adds music himself and sends the video back to the bot)
     const total = scenes.reduce((a, sc) => a + sc.seconds, 0);
-    const music = await musicFor(total, work, 'music');
-    const voice = music.path; const voiceUsed = `musiqi: ${music.source}`;
+    let voice; let voiceUsed;
+    if (process.env.FIN_MUSIC === '1') {
+      console.log('[3/5] music...');
+      const music = await musicFor(total, work, 'music'); voice = music.path; voiceUsed = `musiqi: ${music.source}`;
+    } else {
+      console.log('[3/5] silent track (music is added by the owner)...');
+      voice = path.join(work, 'silence.m4a');
+      await ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', String(total), '-c:a', 'aac', '-b:a', '64k', voice]);
+      voiceUsed = 'musiqisiz (musiqini sən əlavə edəcəksən)';
+    }
     console.log(`   -> ${voiceUsed}, ${total.toFixed(1)} s`);
     console.log('[4/5] animating (Remotion)...');
     const props = path.join(work, 'fin-props.json');
