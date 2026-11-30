@@ -56,6 +56,7 @@ jobs:
         if: (github.event_name == 'push' && !contains(github.event.head_commit.message, 'finance-only')) || inputs.test_set == 'lesson' || inputs.test_set == 'both'
         env:
           PYTHON: python
+          LESSON_TTS: 'edge'
           LESSON_OUT_DIR: out/lessons
         run: node pipeline/engine-tests.js
       - name: Save test renders
