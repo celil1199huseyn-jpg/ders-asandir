@@ -60,6 +60,7 @@ jobs:
       - name: Dərsi hazırla
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LESSON_TTS: 'edge'
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           LESSON_SUBJECT: ${{ matrix.subject }}
