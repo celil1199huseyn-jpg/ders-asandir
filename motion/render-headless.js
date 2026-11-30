@@ -23,7 +23,8 @@ try {
   if (!ready) throw new Error('Motion Canvas Vite server did not start');
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.on('pageerror', (e) => console.error(`[motion-page] ${e.message}`));
+  const pageErrors = [];
+  page.on('pageerror', (e) => { pageErrors.push(e.message); console.error(`[motion-page] ${e.message}`); });
   await page.goto('http://127.0.0.1:9000/', { waitUntil: 'networkidle', timeout: 120000 });
   await page.screenshot({ path: path.join(root, 'editor-start.png') });
   const width = Number(process.env.MOTION_WIDTH) || 1920;
@@ -37,8 +38,11 @@ try {
   await dimensions.nth(3).fill(String(height));
   await page.waitForTimeout(1500);
   console.log(`Motion Canvas configured: ${width}x${height} at native 60 FPS`);
-  const render = page.getByText('RENDER', { exact: true }).first();
+  // The Motion Canvas UI exposes this as a button inside a shadow component;
+  // getByText() cannot traverse that component, but its accessible role can.
+  const render = page.getByRole('button', { name: 'RENDER' }).first();
   await render.waitFor({ state: 'visible', timeout: 60000 });
+  if (pageErrors.length) throw new Error(`Motion Canvas scene failed before render: ${pageErrors.join('; ')}`);
   await render.click();
   const deadline = Date.now() + 420000;
   let mp4;

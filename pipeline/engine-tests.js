@@ -14,7 +14,7 @@ const run = (command, args, opts = {}) => new Promise((resolve, reject) => {
 });
 async function findVideo(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const file = path.join(dir, entry.name);
+    const file = path.join(entry.parentPath || dir, entry.name);
     if (entry.isDirectory()) { const found = await findVideo(file); if (found) return found; }
     else if (/\.mp4$/i.test(entry.name)) return file;
   }
