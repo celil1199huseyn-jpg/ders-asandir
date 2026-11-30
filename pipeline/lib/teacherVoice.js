@@ -75,23 +75,24 @@ function silences(wav) {
   });
 }
 
-// scenes: [{narration}] -> wav paths (one per scene, 0.6 s tail pad), plus the model used
-export async function teacherVoice(scenes, work, tag) {
+// texts: one sentence each -> one wav per sentence (silence trimmed), plus the model used.
+// Several sentences are spoken in one request with a long pause between them; the cut points are the
+// pauses closest to where each sentence SHOULD end (by its share of the characters) - not just the longest.
+export async function teacherVoice(texts, work, tag) {
   if (!process.env.GEMINI_API_KEY || process.env.LESSON_TTS === 'edge') throw new Error('gemini voice disabled');
   const groups = [];
-  let cur = [];
-  let words = 0;
-  for (const [i, sc] of scenes.entries()) {
-    const w = sc.narration.split(/\s+/).length;
-    if (cur.length && (cur.length >= 6 || words + w > 330)) { groups.push(cur); cur = []; words = 0; }
+  let cur = []; let words = 0;
+  for (const [i, t] of texts.entries()) {
+    const w = t.split(/\s+/).length;
+    if (cur.length && (cur.length >= 10 || words + w > 260)) { groups.push(cur); cur = []; words = 0; }
     cur.push(i); words += w;
   }
   if (cur.length) groups.push(cur);
 
-  const wavs = new Array(scenes.length);
+  const wavs = new Array(texts.length);
   let used = '';
   for (const [g, idx] of groups.entries()) {
-    const text = idx.map((i) => scenes[i].narration.trim()).join(PAUSE);
+    const text = idx.map((i) => texts[i].trim()).join(PAUSE);
     const { pcm, rate, model } = await speak(text);
     used = model;
     const raw = path.join(work, `${tag}-g${g}.pcm`);
@@ -99,17 +100,27 @@ export async function teacherVoice(scenes, work, tag) {
     await writeFile(raw, pcm);
     await ffmpeg(['-f', 's16le', '-ar', String(rate), '-ac', '1', '-i', raw, '-ar', '24000', full]);
     const total = await probeDuration(full);
-    // cut points = midpoints of the (n-1) longest inner silences, in time order
-    const inner = (await silences(full)).filter((s) => s.start > 0.8 && s.end < total - 0.8);
-    if (inner.length < idx.length - 1) throw new Error(`voice split: found ${inner.length} pauses, need ${idx.length - 1}`);
-    const cuts = inner.sort((a, b) => b.len - a.len).slice(0, idx.length - 1).sort((a, b) => a.start - b.start)
-      .map((s) => (s.start + s.end) / 2);
+    let cuts = [];
+    if (idx.length > 1) {
+      const inner = (await silences(full)).filter((x) => x.start > 0.4 && x.end < total - 0.4 && x.len >= 0.22);
+      if (inner.length < idx.length - 1) throw new Error(`voice split: found ${inner.length} pauses, need ${idx.length - 1}`);
+      // expected end of sentence k (in seconds) from its share of characters
+      const chars = idx.map((i) => texts[i].length + 12); const sum = chars.reduce((a, b) => a + b, 0);
+      let acc = 0; const expect = chars.slice(0, -1).map((c) => (acc += c, (acc / sum) * total));
+      let from = 0;
+      for (const [k, e] of expect.entries()) {
+        const left = idx.length - 1 - k; // pauses still needed after this one
+        const pool = inner.slice(from, inner.length - (left - 1));
+        let best = 0; let bestScore = Infinity;
+        pool.forEach((x, j) => { const mid = (x.start + x.end) / 2; const score = Math.abs(mid - e) - x.len * 1.5; if (score < bestScore) { bestScore = score; best = j; } });
+        const chosen = pool[best]; cuts.push((chosen.start + chosen.end) / 2); from += best + 1;
+      }
+    }
     const bounds = [0, ...cuts, total];
     for (const [k, i] of idx.entries()) {
-      const wav = path.join(work, `${tag}-vo-${i}.wav`);
-      // trim the pause around the cut, then add the usual 0.6 s breath at the end
-      await ffmpeg(['-i', full, '-ss', String(bounds[k]), '-to', String(bounds[k + 1]),
-        '-af', 'silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.1,areverse,apad=pad_dur=0.6',
+      const wav = path.join(work, `${tag}-s${i}.wav`);
+      await ffmpeg(['-ss', String(bounds[k]), '-to', String(bounds[k + 1]), '-i', full, // input seek: the trim filters must see the cut piece
+        '-af', 'silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.05,areverse',
         '-ar', '24000', '-ac', '1', wav]);
       wavs[i] = wav;
     }
