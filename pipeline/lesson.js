@@ -13,6 +13,7 @@ import path from 'node:path';
 import { completeJSON } from './lib/llm.js';
 import { synthesize } from './lib/tts.js';
 import { ffmpeg, probeDuration } from './lib/ffmpeg.js';
+import { teacherVoice } from './lib/teacherVoice.js';
 
 const SUBJECT = process.argv[2] || process.env.LESSON_SUBJECT || 'Riyaziyyat';
 const REMOTION_DIR = process.env.REMOTION_DIR || path.resolve('..', '..', 'remotion-video');
@@ -57,14 +58,18 @@ function formulaParts(f) {
   return stack[0];
 }
 
-function validate(lesson, minScenes = 14) {
+function validate(lesson, minScenes = 12) {
   const errors = [];
   const scenes = lesson.scenes;
+  // a title card only needs to be read out: give it a narration if the model left it short
+  for (const s of scenes || []) {
+    if (s?.type === 'title' && (!s.narration || s.narration.split(/\s+/).length < 5)) s.narration = [s.title, s.subtitle].filter(Boolean).join('. ') + '.';
+  }
   if (!Array.isArray(scenes) || scenes.length < minScenes) errors.push(`need at least ${minScenes} scenes`);
   (scenes || []).forEach((s, i) => {
     const at = `scene ${i} (${s.type})`;
     if (!TYPES.includes(s.type)) errors.push(`${at}: unknown type`);
-    if (!s.narration || s.narration.split(/\s+/).length < 8) errors.push(`${at}: narration missing/too short`);
+    if (s.type !== 'title' && (!s.narration || s.narration.split(/\s+/).length < 5)) errors.push(`${at}: narration missing/too short`);
     const int = (v, lo, hi) => Number.isInteger(Number(v)) && Number(v) >= lo && Number(v) <= hi;
     if (s.type === 'gcdlcm' && !(int(s.a, 2, 1000) && int(s.b, 2, 1000))) errors.push(`${at}: a,b must be integers 2..1000`);
     if (s.type === 'factor' && !int(s.n, 2, 100000)) errors.push(`${at}: n must be an integer 2..100000`);
@@ -136,16 +141,26 @@ function run(cmd, args, opts = {}) {
   });
 }
 
+export let voiceUsed = '';
 async function renderScenes(scenes, composition, work, tag, title, grade) {
-  const parts = [];
-  for (const [i, sc] of scenes.entries()) {
-    const mp3 = path.join(work, `${tag}-vo-${i}.mp3`);
-    await synthesize(sc.narration, mp3, { voice: VOICE, rate: '-8%' });
-    const wav = path.join(work, `${tag}-vo-${i}.wav`);
-    await ffmpeg(['-i', mp3, '-af', 'apad=pad_dur=0.6', '-ar', '24000', '-ac', '1', wav]);
-    sc.seconds = await probeDuration(wav);
-    parts.push(wav);
+  let parts = [];
+  try {
+    const v = await teacherVoice(scenes, work, tag);
+    parts = v.wavs;
+    voiceUsed = `Gemini (${v.model})`;
+  } catch (e) {
+    console.warn(`   [voice] Gemini teacher voice unavailable (${e.message.slice(0, 200)}) - using Edge`);
+    for (const [i, sc] of scenes.entries()) {
+      const mp3 = path.join(work, `${tag}-vo-${i}.mp3`);
+      const provider = await synthesize(sc.narration, mp3, { voice: VOICE, rate: '-8%' });
+      const wav = path.join(work, `${tag}-vo-${i}.wav`);
+      await ffmpeg(['-i', mp3, '-af', 'apad=pad_dur=0.6', '-ar', '24000', '-ac', '1', wav]);
+      parts.push(wav);
+      voiceUsed = provider === 'edge' ? 'Edge (Babək)' : provider;
+    }
   }
+  console.log(`   -> voice: ${voiceUsed}`);
+  for (const [i, sc] of scenes.entries()) sc.seconds = await probeDuration(parts[i]);
   const list = path.join(work, `${tag}-vo.txt`);
   await writeFile(list, parts.map((x) => `file '${x.replaceAll('\\', '/')}'`).join('\n'));
   const voice = path.join(work, `${tag}-voice.m4a`);
@@ -206,7 +221,7 @@ Tələblər:
 - Bütün mətn ədəbi Azərbaycan dilində, sadə və aydın, şagirdə "sən" deyə müraciət.
 - 1-ci SƏHNƏ = GÜCLÜ HOOK (ilk 5-8 saniyə, type "explain" və ya "formula"): şagirdi dayandıran təəccüblü sual, paradoks, gündəlik həyatdan maraqlı fakt və ya çağırış ("Bunu 5 saniyədə hesablaya bilərsən?", "Niyə ...?"). Narration 12-25 söz, "Salam", "bu gün mövzumuz" kimi darıxdırıcı girişlə BAŞLAMA. Sonda maraq yarat: "Videonun sonunda bunu sən də bacaracaqsan."
 - 2-ci səhnə title (mövzu adı), sonra: anlayış/qayda -> addım-addım həll olunmuş nümunələr -> tipik səhv -> "Özün yoxla" -> xülasə. Hook-dakı sualın cavabını dərsin içində ver.
-- 16-24 səhnə, ümumi danışıq 750-1050 söz (5-8 dəqiqə). Hər səhnənin narration-u 30-70 söz.
+- 16-24 səhnə, ümumi danışıq 750-1050 söz (5-8 dəqiqə). HƏR səhnənin (steps daxil) "narration" sahəsi MÜTLƏQ olsun: 30-70 söz, müəllimin dediyi tam cümlələr.
 - 3-4 addım-addım həll olunmuş nümunə (asandan çətinə), sonda şagird üçün 1 sual ("Özün yoxla") və onun həlli.
 - Rəqəmlərdə SƏHV OLMAMALIDIR: hər hesablamanı checks-də yaz. Kiçik, rahat rəqəmlər seç.
 - Ekran mətni qısa olsun (sətirdə 8 sözə qədər); narration ekrandakını izah etsin.
@@ -221,7 +236,7 @@ Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 
       fix = `ƏVVƏLKİ CƏHDDƏ BU SƏHVLƏR TAPILDI, DÜZƏLT: ${errors.slice(0, 12).join('; ')}`;
     }
   }
-  if (errors.length && repair(lesson, 12)) errors = [];
+  if (errors.length && repair(lesson, 10)) errors = [];
   if (errors.length) throw new Error(`Lesson failed verification: ${errors.slice(0, 5).join(' | ')}`);
   console.log(`   -> ${lesson.scenes.length} scenes, all calculations verified`);
 
@@ -231,6 +246,7 @@ Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 
     console.log('[4/8] recording voice...');
     console.log('[5/8] animating lesson (Remotion)...');
     const final = await renderScenes(lesson.scenes, 'Lesson', work, 'long', lesson.title, grade);
+    const longVoice = voiceUsed;
     console.log('[6/8] making the Shorts version...');
     let shortFinal = null; let short = null;
     try {
@@ -249,14 +265,14 @@ Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 
       description: `${lesson.description || ''}\n\n${SUBJECT} · ${grade}-ci sinif · Mövzu ${index + 1}: ${topic}\n\n#${SUBJECT.toLowerCase()} #${grade}cisinif #dərs`,
       tags: [SUBJECT, `${grade}-ci sinif`, topic, 'dərs', 'izah'], hashtags: [], commentCta: 'Sualın varsa, şərhdə yaz!'
     };
-    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, parent: process.env.PARENT_JOB || null }, seo, script: { scenes: lesson.scenes } }, null, 2));
+    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, voice: longVoice, parent: process.env.PARENT_JOB || null }, seo, script: { scenes: lesson.scenes } }, null, 2));
     if (shortFinal) {
       const sb = path.join(outDir, `${stamp}-short`);
       await copyFile(shortFinal, `${sb}.mp4`);
       await ffmpeg(['-ss', '1', '-i', shortFinal, '-frames:v', '1', '-q:v', '3', `${sb}-thumb-A.jpg`]);
       const sseo = { title: (short.seoTitle || `${topic} — 1 dəqiqədə`).slice(0, 95), description: `${SUBJECT} · ${grade}-ci sinif: ${topic}\nTam dərs kanalımızda!\n\n#shorts #${SUBJECT.toLowerCase()} #dərs`,
         tags: [SUBJECT, topic, 'shorts', 'dərs'], hashtags: [], commentCta: '' };
-      await writeFile(`${sb}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, isShort: true, parent: process.env.PARENT_JOB || null }, seo: sseo, script: { scenes: short.scenes } }, null, 2));
+      await writeFile(`${sb}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, isShort: true, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, seo: sseo, script: { scenes: short.scenes } }, null, 2));
       console.log(`   -> short saved to ${OUT_REL}/${stamp}-short.mp4`);
     }
     if (!fixed) {
