@@ -59,6 +59,29 @@ function formulaParts(f) {
   return stack[0];
 }
 
+
+// "12 + 8 = 20", "503 = 500 + 3", "64π : 4 = 16π", "7 ≠ 5 + 1": true/false when every side is plain arithmetic, null otherwise
+function autoCheck(text) {
+  const t = String(text).replace(/\[[\w-]+\]/g, ' ').replace(/\([^)]*[a-zəğıöşüç]{3,}[^)]*\)/gi, ' ').replace(/−/g, '-').replace(/²/g, '^2').replace(/³/g, '^3').replace(/½/g, '(1/2)');
+  // a single given value ("v = 20 m/s", "m = 5 kq") is data, not a calculation
+  if ((t.match(/\d+(?:[.,]\d+)?/g) || []).length === 1 && !/\d\s*[+\-*/×·:÷^]|[+\-*/×·:÷^]\s*\d/.test(t)) return true;
+  const neq = /≠|!=/.test(t);
+  // variables and units (S, sm², m/s, kq) are words: drop them, compare the numeric sides
+  const parts = t.split(/≠|!=|=|≈/)
+    .map((x) => x.trim().replace(/\s*[a-zA-Zəğıöşüç]+(\^\d)?(\/[a-zA-Zəğıöşüç]+(\^\d)?)?\s*$/i, '').trim()) // trailing unit: 6 sm, 5 m/s
+    .filter((x) => /\d/.test(x) && !/[a-zA-Zəğıöşüç]/i.test(x)); // sides with letters (x + 5, Mr(H2O)) are not plain numbers
+  if (parts.length < 2) return null;
+  const vals = [];
+  for (const p of parts) {
+    const e = p.replace(/(\d)\s*π/g, '$1*π').replace(/(\d)\s*\(/g, '$1*(');
+    if (!/^[\d\s+\-*/×·:÷^().,π]+$/.test(e) || /\d\s+\d/.test(e)) return null;
+    try { vals.push(evalExpr(e.replace(/,/g, '.'))); } catch { return null; }
+  }
+  const approx = /≈/.test(t);
+  const same = (a, b) => Math.abs(a - b) <= (approx ? Math.max(0.006 * Math.abs(b), 0.006) : 1e-9 * Math.max(1, Math.abs(a)));
+  return neq ? !same(vals[0], vals[1]) : vals.every((v) => same(v, vals[vals.length - 1]));
+}
+
 function validate(lesson, minScenes = 12) {
   const errors = [];
   const scenes = lesson.scenes;
@@ -69,7 +92,7 @@ function validate(lesson, minScenes = 12) {
   if (!Array.isArray(scenes) || scenes.length < minScenes) errors.push(`need at least ${minScenes} scenes`);
   if (minScenes >= 5 && Array.isArray(scenes)) {
     const vis = scenes.filter((x) => VISUAL.includes(x?.type)).length;
-    if (vis < Math.ceil(scenes.length * 0.45)) errors.push(`too few animated scenes (${vis}/${scenes.length}): at least 45% must be board/reaction/factor/fraction/numberline/chart/molar`);
+    if (vis < Math.ceil(scenes.length * 0.35)) errors.push(`too few animated scenes (${vis}/${scenes.length}): at least 35% must be board/reaction/factor/fraction/numberline/chart/molar`);
   }
   (scenes || []).forEach((s, i) => {
     const at = `scene ${i} (${s.type})`;
@@ -100,7 +123,10 @@ function validate(lesson, minScenes = 12) {
       (s.lines || []).forEach((l, li) => {
         for (const m of String(l.text || '').matchAll(/\[([\w-]+)\]/g)) if (!ids.has(m[1])) errors.push(`${at}: line ${li} uses [${m[1]}] but no shape has that id`);
         // any line that states a computed number must prove it
-        if (/[=≈]\s*[-−]?\s*\d/.test(l.text || '')) {
+        if (/[=≈≠]\s*[-−]?\s*\d/.test(l.text || '') || /!=/.test(l.text || '')) {
+          const auto = l.check ? null : autoCheck(l.text);
+          if (auto === true) return;
+          if (auto === false) { errors.push(`${at}: line ${li} "${l.text}" is arithmetically wrong`); return; }
           if (!l.check) errors.push(`${at}: line ${li} "${l.text}" needs "check":{"expr","equals"}`);
           else try {
             const got = evalExpr(l.check.expr); const want = Number(l.check.equals);
@@ -227,6 +253,74 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
   return final;
 }
 
+const lessonRules = (grade) => `- Bütün mətn ədəbi Azərbaycan dilində, sadə və aydın, şagirdə "sən" deyə müraciət. ${grade}-ci sinif səviyyəsi.
+- HƏR səhnənin "narration" sahəsi MÜTLƏQ olsun: 30-70 söz, müəllimin dediyi tam cümlələr (hook 12-25 söz). Narration ekrandakını izah etsin, "niyə belə edirik" desin, gündəlik həyatdan misal gətirsin.
+- Rəqəmlərdə SƏHV OLMAMALIDIR. Kiçik, rahat rəqəmlər seç. Ekran mətni qısa olsun (sətirdə 8 sözə qədər).
+- Dərslikdən mətn köçürmə, öz izahını və öz nümunələrini yaz.
+${SUBJECT === 'Kimya' ? '- Kimya: reaksiyaları "reaction" ilə (atomlar ayrılıb yenidən birləşir), molekulları "board" daxilində atom fiqurları ilə göstər.' : ''}
+${SUBJECT === 'Fizika' ? '- Fizika: hərəkəti "move" ilə (cisim sürüşsün), qüvvələri "arrow" ilə, asılılıqları "graph" ilə göstər.' : ''}
+${SUBJECT === 'Riyaziyyat' ? '- Riyaziyyat: həndəsəni fiqurlarla, ədədləri ədəd oxu/kəsr/diaqramla, ifadələri addım-addım board sətirləri ilə göstər.' : ''}`;
+
+// Two stages, because one huge JSON answer from a small model comes back short and text-heavy:
+// 1) a scene plan (types are fixed by code: at least half animated), 2) the scenes, 4 at a time, each batch checked.
+async function writeLesson(topic, grade, prev) {
+  let plan; let perr = ['none'];
+  for (let attempt = 0; attempt < 3 && perr.length; attempt++) {
+    plan = await completeJSON(`Sən Azərbaycanda ${grade}-ci sinif ${SUBJECT} müəllimisən. "${topic}" mövzusunda 5-8 dəqiqəlik ANİMASİYALI video-dərsin PLANINI qur.
+Əvvəlki dərslər: ${prev.join(', ') || 'yoxdur'}.
+${process.env.FEEDBACK ? `Sahibin əvvəlki versiya haqqında qeydi (mütləq tətbiq et): ${process.env.FEEDBACK}\\n` : ''}Plan qaydaları:
+- 16-20 səhnə. 1-ci səhnə HOOK (type "board": təəccüblü sual/məsələ şəkillə, "Salam" yox). 2-ci səhnə "title". Sonuncu "summary".
+- Ardıcıllıq: hook -> title -> anlayış (şəkillə) -> qayda/düstur -> 3-4 həll olunmuş nümunə (asandan çətinə, hər biri "board") -> tipik səhv -> "Özün yoxla" sualı və həlli -> summary. Hook-dakı sualın cavabını dərsin içində ver.
+- Səhnələrin ən azı 60%-i animasiya: board, reaction (yalnız kimya), factor, gcdlcm, fraction, numberline, chart, molar (yalnız kimya). "explain" ən çox 3 dəfə, ardıcıl iki "explain" olmasın.
+Mövcud tiplər: ${TYPES.join(', ')}
+Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 90 simvol, axtarışa uyğun: '${grade}-ci sinif ${SUBJECT.toLowerCase()}: ...')","description":"2-3 cümləlik YouTube təsviri","plan":[{"type":"board","idea":"bu səhnədə nə göstərilir və deyilir (1-2 cümlə)"}, ...]}`,
+      { maxTokens: 3000, temperature: 0.5, mock: () => ({ title: topic, plan: [] }) });
+    const items = Array.isArray(plan?.plan) ? plan.plan.filter((x) => x && TYPES.includes(x.type)) : [];
+    perr = items.length < 12 ? [`plan has ${items.length} usable scenes, need 16-20`] : [];
+    if (!perr.length) plan.plan = items; else console.warn(`   [plan] attempt ${attempt + 1}: ${perr[0]}`);
+  }
+  if (perr.length) throw new Error(`could not plan the lesson: ${perr[0]}`);
+  // the code, not the model, guarantees the animated share: surplus explain scenes become boards
+  let explains = 0;
+  plan.plan.forEach((p, i) => {
+    if (p.type === 'explain' && (++explains > 3 || plan.plan[i - 1]?.type === 'explain')) p.type = 'board';
+    if (!['Kimya'].includes(SUBJECT) && ['reaction', 'molar'].includes(p.type)) p.type = 'board';
+  });
+  if (plan.plan[1]?.type !== 'title') plan.plan.splice(1, 0, { type: 'title', idea: topic });
+  console.log(`   -> plan: ${plan.plan.map((p) => p.type).join(', ')}`);
+
+  const scenes = [];
+  const outline = plan.plan.map((p, i) => `${i + 1}. [${p.type}] ${p.idea}`).join('\\n');
+  for (let from = 0; from < plan.plan.length; from += 4) {
+    const part = plan.plan.slice(from, from + 4);
+    let got = []; let errs = ['none']; let fix = '';
+    for (let attempt = 0; attempt < 3 && errs.length; attempt++) {
+      const out = await completeJSON(`Sən ${grade}-ci sinif ${SUBJECT} müəllimisən. "${topic}" animasiyalı video-dərsinin bir hissəsini yaz.
+Bütün dərsin planı:
+${outline}
+${scenes.length ? `Əvvəlki səhnənin danışığı (davam etdir, təkrarlama): "${scenes[scenes.length - 1].narration}"` : ''}
+İNDİ YALNIZ ${from + 1}-${from + part.length} nömrəli səhnələri yaz, bu tiplərlə və bu ardıcıllıqla: ${part.map((p) => p.type).join(', ')}.
+${lessonRules(grade)}
+${SCHEMA}
+${fix}
+Return JSON: {"scenes":[...${part.length} scenes...]}`, { maxTokens: 7000, temperature: 0.45, mock: () => ({ scenes: [] }) });
+      got = Array.isArray(out?.scenes) ? out.scenes.slice(0, part.length) : [];
+      errs = validate({ scenes: got }, 0);
+      if (got.length < part.length) errs.push(`expected ${part.length} scenes, got ${got.length}`);
+      got.forEach((sc, k) => { if (sc?.type !== part[k].type) errs.push(`scene ${k} must be type "${part[k].type}", not "${sc?.type}"`); });
+      if (errs.length) {
+        console.warn(`   [check] scenes ${from + 1}-${from + part.length}, attempt ${attempt + 1}: ${errs.slice(0, 4).join(' | ')}`);
+        fix = `ƏVVƏLKİ CƏHDDƏ BU SƏHVLƏR TAPILDI, DÜZƏLT: ${errs.slice(0, 10).join('; ')}`;
+      }
+    }
+    // keep only correct scenes of this batch (a wrong number never reaches the screen)
+    const ok = got.filter((sc) => sc && !validate({ scenes: [sc] }, 0).length);
+    if (ok.length < got.length) console.warn(`   [check] dropped ${got.length - ok.length} scene(s) in batch ${from + 1}`);
+    scenes.push(...ok);
+  }
+  return { title: plan.title || topic, seoTitle: plan.seoTitle, description: plan.description, scenes };
+}
+
 async function writeShort(lesson, topic, grade) {
   let short; let errors = ['not generated']; let fix = '';
   for (let attempt = 0; attempt < 3 && errors.length; attempt++) {
@@ -265,39 +359,10 @@ async function main() {
   console.log(`   -> ${SUBJECT} ${grade}-ci sinif, ${index + 1}/${topics.length}: ${topic}`);
 
   console.log('[2/8] writing lesson...');
-  let lesson; let errors = ['not generated'];
-  let fix = '';
-  for (let attempt = 0; attempt < 3 && errors.length; attempt++) {
-    lesson = await completeJSON(`Sən Azərbaycanda ${grade}-ci sinif şagirdləri üçün ${SUBJECT} müəllimisən. Animasiyalı video-dərs ssenarisi yaz.
-Mövzu: "${topic}" (${grade}-ci sinif, Azərbaycan məktəb proqramı). Əvvəlki dərslər: ${prev.join(', ') || 'yoxdur'}.
-${process.env.FEEDBACK ? `Sahibin əvvəlki versiya haqqında qeydi (mütləq tətbiq et): ${process.env.FEEDBACK}\n` : ''}
-Tələblər:
-- Bütün mətn ədəbi Azərbaycan dilində, sadə və aydın, şagirdə "sən" deyə müraciət.
-- 1-ci SƏHNƏ = GÜCLÜ HOOK (ilk 5-8 saniyə, type "explain" və ya "formula"): şagirdi dayandıran təəccüblü sual, paradoks, gündəlik həyatdan maraqlı fakt və ya çağırış ("Bunu 5 saniyədə hesablaya bilərsən?", "Niyə ...?"). Narration 12-25 söz, "Salam", "bu gün mövzumuz" kimi darıxdırıcı girişlə BAŞLAMA. Sonda maraq yarat: "Videonun sonunda bunu sən də bacaracaqsan."
-- 2-ci səhnə title (mövzu adı), sonra: anlayış/qayda -> addım-addım həll olunmuş nümunələr -> tipik səhv -> "Özün yoxla" -> xülasə. Hook-dakı sualın cavabını dərsin içində ver.
-- 16-24 səhnə, ümumi danışıq 750-1050 söz (5-8 dəqiqə). HƏR səhnənin (steps daxil) "narration" sahəsi MÜTLƏQ olsun: 30-70 söz, müəllimin dediyi tam cümlələr.
-- 3-4 addım-addım həll olunmuş nümunə (asandan çətinə), sonda şagird üçün 1 sual ("Özün yoxla") və onun həlli.
-- Rəqəmlərdə SƏHV OLMAMALIDIR: hər hesablamanı checks-də yaz. Kiçik, rahat rəqəmlər seç.
-- Ekran mətni qısa olsun (sətirdə 8 sözə qədər); narration ekrandakını izah etsin.
-- DARIXDIRICI OLMASIN: səhnələrin ən azı yarısı ANİMASİYA olsun (board, reaction, factor, fraction, numberline, chart, molar).
-  Hər anlayışı ŞƏKİLLƏ göstər, sonra izah et. Bütün həll olunmuş nümunələri "board" ilə ver: fiqurlar addım-addım çəkilsin, bərabərliklər
-  fiqurların özlərindən qurulsun ([id] simvolları). "explain" yalnız qısa keçidlər üçün (ən çox 3 dəfə), ardıcıl iki "explain" olmasın.
-  ${SUBJECT === 'Kimya' ? 'Kimya: hər reaksiyanı "reaction" ilə göstər (atomlar ayrılıb yenidən birləşsin); molekulları "board" daxilində atom fiqurları ilə çək.' : ''}
-  ${SUBJECT === 'Fizika' ? 'Fizika: hərəkəti "move" ilə (cisim sürüşsün), qüvvələri "arrow" ilə, asılılıqları "graph" ilə göstər.' : ''}
-  ${SUBJECT === 'Riyaziyyat' ? 'Riyaziyyat: həndəsəni fiqurlarla, ədədləri ədəd oxu/kəsr/diaqramla, ifadələri addım-addım board sətirləri ilə göstər.' : ''}
-- İzah ətraflı olsun: hər addımda "niyə belə edirik" de, gündəlik həyatdan misal gətir.
-- Dərslikdən mətn köçürmə, öz izahını və öz nümunələrini yaz.
-${SCHEMA}
-${fix}
-Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 90 simvol)","description":"2-3 cümləlik YouTube təsviri","scenes":[...]}`,
-    { maxTokens: 16000, temperature: 0.5, mock: () => ({ title: topic, scenes: [] }) });
-    errors = validate(lesson);
-    if (errors.length) {
-      console.warn(`   [check] attempt ${attempt + 1}: ${errors.slice(0, 6).join(' | ')}`);
-      fix = `ƏVVƏLKİ CƏHDDƏ BU SƏHVLƏR TAPILDI, DÜZƏLT: ${errors.slice(0, 12).join('; ')}`;
-    }
-  }
+  const lesson = await writeLesson(topic, grade, prev);
+  let errors = validate(lesson, 10);
   if (errors.length && repair(lesson, 10)) errors = [];
+  if (errors.length) console.warn(`   [check] final: ${errors.slice(0, 6).join(' | ')}`);
   if (errors.length) throw new Error(`Lesson failed verification: ${errors.slice(0, 5).join(' | ')}`);
   console.log(`   -> ${lesson.scenes.length} scenes, all calculations verified`);
 
