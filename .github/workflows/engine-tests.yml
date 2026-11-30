@@ -41,7 +41,7 @@ jobs:
           npx remotion browser ensure
           npm --prefix motion exec -- playwright install --with-deps chromium
       - name: Render silent wordless Finance preview
-        if: github.event_name == 'push' || inputs.test_set == 'finance' || inputs.test_set == 'both'
+        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, 'lesson-only')) || inputs.test_set == 'finance' || inputs.test_set == 'both'
         env:
           FIN_OFFLINE: '1'
           FIN_SILENT: '1'

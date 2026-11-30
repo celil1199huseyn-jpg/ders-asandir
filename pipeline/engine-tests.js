@@ -43,7 +43,7 @@ async function renderLessonDemo() {
   await ffmpeg(['-i', motion, '-i', manim, '-filter_complex',
     '[1:v]scale=760:-1,colorkey=0x060A11:0.12:0.10,format=rgba,colorchannelmixer=aa=0.94[manim];' +
     '[0:v][manim]overlay=x=(W-w)/2:y=(H-h)/2:enable=\'between(t,5,11)\'[v]',
-    '-map', '[v]', '-an', '-t', '19', '-r', '60', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', final]);
+    '-map', '[v]', '-an', '-t', '19', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', final]);
   const media = await probeMedia(final);
   const video = media.streams?.find((s) => s.codec_type === 'video');
   const audio = media.streams?.some((s) => s.codec_type === 'audio') || false;
