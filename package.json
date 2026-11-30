@@ -1,0 +1,19 @@
+{
+  "name": "ders-asandir",
+  "private": true,
+  "type": "module",
+  "description": "Dərs Asandır: Azərbaycanca animasiyalı riyaziyyat, fizika, kimya dərsləri (Remotion + GitHub Actions)",
+  "scripts": {
+    "lesson": "node pipeline/lesson.js"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.0",
+    "dotenv": "^16.4.5",
+    "ffmpeg-static": "^5.2.0",
+    "ffprobe-static": "^3.1.0",
+    "msedge-tts": "^2.1.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.0"
+  }
+}
