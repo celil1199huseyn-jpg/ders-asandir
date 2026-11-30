@@ -23,7 +23,8 @@ const PROG_FILE = path.resolve(process.env.LESSON_PROGRESS_FILE || path.join('da
 const OUT_DIR = path.resolve(process.env.LESSON_OUT_DIR || path.join('out', 'lessons'));
 const OUT_REL = path.relative(process.cwd(), OUT_DIR).replaceAll('\\', '/');
 const envNum = (v) => (v === undefined || v === '' ? undefined : Number(v));
-const TYPES = ['title', 'explain', 'formula', 'steps', 'factor', 'gcdlcm', 'numberline', 'fraction', 'chart', 'summary', 'molar'];
+const TYPES = ['title', 'explain', 'formula', 'steps', 'factor', 'gcdlcm', 'numberline', 'fraction', 'chart', 'summary', 'molar', 'board', 'reaction'];
+const VISUAL = ['board', 'reaction', 'factor', 'gcdlcm', 'numberline', 'fraction', 'chart', 'molar'];
 const AR = { H: 1, He: 4, Li: 7, Be: 9, B: 11, C: 12, N: 14, O: 16, F: 19, Ne: 20, Na: 23, Mg: 24, Al: 27, Si: 28,
   P: 31, S: 32, Cl: 35.5, Ar: 40, K: 39, Ca: 40, Mn: 55, Fe: 56, Cu: 64, Zn: 65, Br: 80, Ag: 108, I: 127, Ba: 137, Pb: 207 };
 
@@ -33,13 +34,13 @@ const readJson = async (f, d) => (existsSync(f) ? JSON.parse(await readFile(f, '
 const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 const lcm = (a, b) => Math.abs(a * b) / gcd(a, b);
 function evalExpr(expr) {
-  const e = String(expr).replace(/×|·/g, '*').replace(/÷|:/g, '/').replace(/\^/g, '**').replace(/\s+/g, '');
+  const e = String(expr).replace(/×|·/g, '*').replace(/÷|:/g, '/').replace(/\^/g, '**').replace(/π/g, 'pi').replace(/\s+/g, '');
   if (!/^[0-9+\-*/().,%a-z]*$/i.test(e)) throw new Error(`invalid characters in "${expr}"`);
   if (e.includes(',') && !/(gcd|lcm|pow)\(/.test(e)) throw new Error(`use a dot for decimals in "${expr}"`);
   const words = e.match(/[a-z]+/gi) || [];
-  for (const w of words) if (!['gcd', 'lcm', 'sqrt', 'abs', 'pow', 'round'].includes(w)) throw new Error(`unknown name "${w}" in "${expr}"`);
+  for (const w of words) if (!['gcd', 'lcm', 'sqrt', 'abs', 'pow', 'round', 'pi'].includes(w)) throw new Error(`unknown name "${w}" in "${expr}"`);
   // eslint-disable-next-line no-new-func
-  return Function('gcd', 'lcm', 'sqrt', 'abs', 'pow', 'round', `"use strict"; return (${e});`)(gcd, lcm, Math.sqrt, Math.abs, Math.pow, Math.round);
+  return Function('gcd', 'lcm', 'sqrt', 'abs', 'pow', 'round', 'pi', `"use strict"; return (${e});`)(gcd, lcm, Math.sqrt, Math.abs, Math.pow, Math.round, Math.PI);
 }
 function formulaParts(f) {
   const stack = [{}]; let i = 0;
@@ -66,6 +67,10 @@ function validate(lesson, minScenes = 12) {
     if (s?.type === 'title' && (!s.narration || s.narration.split(/\s+/).length < 5)) s.narration = [s.title, s.subtitle].filter(Boolean).join('. ') + '.';
   }
   if (!Array.isArray(scenes) || scenes.length < minScenes) errors.push(`need at least ${minScenes} scenes`);
+  if (minScenes >= 5 && Array.isArray(scenes)) {
+    const vis = scenes.filter((x) => VISUAL.includes(x?.type)).length;
+    if (vis < Math.ceil(scenes.length * 0.45)) errors.push(`too few animated scenes (${vis}/${scenes.length}): at least 45% must be board/reaction/factor/fraction/numberline/chart/molar`);
+  }
   (scenes || []).forEach((s, i) => {
     const at = `scene ${i} (${s.type})`;
     if (!TYPES.includes(s.type)) errors.push(`${at}: unknown type`);
@@ -86,6 +91,37 @@ function validate(lesson, minScenes = 12) {
       } catch (e) { errors.push(`${at}: ${e.message}`); }
     }
     if (s.type === 'steps' && !(s.checks || []).length) errors.push(`${at}: steps scene needs "checks" for every calculation`);
+    if (s.type === 'board') {
+      const shapes = Array.isArray(s.shapes) ? s.shapes : [];
+      if (!shapes.length || shapes.length > 18) errors.push(`${at}: board needs 1-18 shapes`);
+      const ids = new Set(shapes.map((x) => x.id));
+      const KINDS = ['circle', 'sector', 'segment', 'arc', 'polygon', 'rect', 'line', 'arrow', 'rightangle', 'graph', 'text', 'point', 'atom'];
+      shapes.forEach((x) => { if (!KINDS.includes(x.kind)) errors.push(`${at}: unknown shape kind ${x.kind}`); });
+      (s.lines || []).forEach((l, li) => {
+        for (const m of String(l.text || '').matchAll(/\[([\w-]+)\]/g)) if (!ids.has(m[1])) errors.push(`${at}: line ${li} uses [${m[1]}] but no shape has that id`);
+        // any line that states a computed number must prove it
+        if (/[=≈]\s*[-−]?\s*\d/.test(l.text || '')) {
+          if (!l.check) errors.push(`${at}: line ${li} "${l.text}" needs "check":{"expr","equals"}`);
+          else try {
+            const got = evalExpr(l.check.expr); const want = Number(l.check.equals);
+            const tol = /≈/.test(l.text) ? Math.max(0.006 * Math.abs(want), 0.006) : 1e-9 * Math.max(1, Math.abs(got));
+            if (!(Math.abs(got - want) <= tol)) errors.push(`${at}: line ${li}: ${l.check.expr} = ${got}, not ${want}`);
+          } catch (e) { errors.push(`${at}: line ${li}: ${e.message}`); }
+        }
+      });
+    }
+    if (s.type === 'reaction') {
+      try {
+        const [l, r] = String(s.equation || '').split(/->|→|=/);
+        const side = (x) => { const c = {}; for (const t of String(x || '').split('+').map((q) => q.trim()).filter(Boolean)) {
+          const m = /^(\d*)\s*(.+)$/.exec(t); const k = m[1] ? Number(m[1]) : 1;
+          for (const [el, n] of Object.entries(formulaParts(m[2]))) { if (!(el in AR)) throw new Error(`element ${el} not in table`); c[el] = (c[el] || 0) + n * k; } } return c; };
+        const a = side(l), b = side(r); const els = new Set([...Object.keys(a), ...Object.keys(b)]);
+        if (!r || !els.size) errors.push(`${at}: equation must look like "2H2 + O2 -> 2H2O"`);
+        for (const el of els) if (a[el] !== b[el]) errors.push(`${at}: not balanced for ${el} (${a[el] || 0} vs ${b[el] || 0})`);
+        if (Object.values(a).reduce((x, y) => x + y, 0) > 40) errors.push(`${at}: too many atoms to animate - use small coefficients`);
+      } catch (e) { errors.push(`${at}: ${e.message}`); }
+    }
   });
   return errors;
 }
@@ -112,7 +148,22 @@ const SCHEMA = `Scene types (use the fields exactly; every scene ALSO has "narra
 - {"type":"fraction","heading":"...","num":3,"den":8,"note":"..."}  (code draws the pie)
 - {"type":"chart","heading":"...","labels":["..."],"values":[3,5,2]}
 - {"type":"molar","formula":"H2SO4"}            (chemistry: code computes Mr with school atomic masses)
-- {"type":"summary","heading":"Yadda saxla","points":["...", ...max 4]}`;
+- {"type":"summary","heading":"Yadda saxla","points":["...", ...max 4]}
+- {"type":"board", ...}  ANIMATED BLACKBOARD (3Blue1Brown style) - the main tool for explaining and for EVERY worked example:
+    {"type":"board","heading":"...","shapes":[{"id":"c","kind":"circle","cx":50,"cy":50,"r":30,"step":0}, ...],
+     "lines":[{"text":"[c] = πr² = 64π","step":2,"check":{"expr":"pi*8^2/pi","equals":64}}, ...]}
+    Canvas 0..100 x 0..100 (x right, y DOWN). Shape kinds and fields:
+      circle{cx,cy,r} | sector{cx,cy,r,from,to} | segment{cx,cy,r,from,to} | arc{cx,cy,r,from,to}  (angles in degrees, 0 = right, counter-clockwise)
+      polygon{points:[[x,y],...]} | rect{x,y,w,h} | line{x1,y1,x2,y2,dashed} | arrow{x1,y1,x2,y2} (forces, velocity, vectors)
+      rightangle{x,y,size,rot} | point{x,y} | text{x,y,text,size} (labels like "8", "O", "F=10 N")
+      graph{x,y,w,h,fn:"2*x+1",xmin,xmax,ymin,ymax} (draws y=f(x) in that box) | atom{x,y,el:"O"}
+    Optional on every shape: "color" and "fill" (white, yellow, orange, teal, green, blue, purple, red, pink, gray), "step" (when it appears, 0,1,2...),
+      "until" (step when it disappears), "move":{"dx":30,"dy":0,"delay":1,"seconds":2} (slides it: moving car/ball in physics).
+    lines = equations written under/next to the drawing, appearing at their "step". Inside "text", [id] puts a SMALL COPY OF THAT SHAPE
+      as a symbol, e.g. "[seg] = [sec] − [tri] = 16π − 32". Every line with "= number" or "≈ number" MUST have "check" (expr may use pi, sqrt, ^).
+    Use 4-8 steps: the picture builds up step by step while the teacher talks. Steps are spread evenly over the narration.
+- {"type":"reaction","heading":"...","equation":"2H2 + O2 -> 2H2O","note":"..."}  CHEMISTRY ONLY: code draws the real atoms, breaks the
+    bonds and flies each atom into the product molecules. Must be balanced (code checks). Keep coefficients small (total atoms <= 40).`;
 
 async function topicList(cur, subject, grade) {
   const list = cur[subject].grades[String(grade)];
@@ -182,11 +233,14 @@ async function writeShort(lesson, topic, grade) {
     short = await completeJSON(`Bu dərsdən 45-55 saniyəlik şaquli YouTube Shorts hazırla (Azərbaycan dilində).
 Dərs: ${SUBJECT}, ${grade}-ci sinif, "${topic}".
 Dərsin səhnələri: ${JSON.stringify(lesson.scenes.map(({ seconds, ...x }) => x)).slice(0, 9000)}
-Tələblər: 6-8 səhnə, ümumi danışıq 110-140 söz. 1-ci səhnə ilk 2 saniyədə tutan hook: qısa (8-15 söz) təəccüblü sual/çağırış, salamsız (title tipli deyil, explain və ya formula). Dərsin ən maraqlı 1 fikri və 1 qısa nümunəsi. Son səhnə (summary): "Tam dərs kanalımızda" çağırışı.
+Tələblər: 5-7 səhnə, ümumi danışıq 110-140 söz. ÜSLUB: 3Blue1Brown kimi - qara lövhə, hərəkət edən fiqurlar və rəqəmlər, demək olar ki, mətn yox.
+Səhnələrin ən azı 70%-i "board" (Kimyada "reaction" da) olsun; hər board-da 4-7 addım, fiqurlar addım-addım çəkilsin, bərabərliklər fiqur simvolları ilə yazılsın.
+1-ci səhnə ilk 2 saniyədə tutan hook: board üzərində sual ("[seg] = ?" kimi) + qısa (8-15 söz) təəccüblü sual, salamsız.
+Dərsin ən maraqlı 1 məsələsini vizual həll et. Son səhnə (summary, 1-2 qısa sətir): "Tam dərs kanalımızda" çağırışı.
 Rəqəmlər SƏHVSİZ olsun, hər hesablamanı checks-də yaz.
 ${SCHEMA}
 ${fix}
-Return JSON: {"seoTitle":"Shorts başlığı (<= 80 simvol)","scenes":[...]}`, { maxTokens: 4000, temperature: 0.6, mock: () => ({ scenes: [] }) });
+Return JSON: {"seoTitle":"Shorts başlığı (<= 80 simvol)","scenes":[...]}`, { maxTokens: 7000, temperature: 0.6, mock: () => ({ scenes: [] }) });
     errors = validate(short, 5);
     if (errors.length) fix = `ƏVVƏLKİ CƏHDDƏ SƏHVLƏR: ${errors.slice(0, 10).join('; ')}`;
   }
@@ -225,11 +279,18 @@ Tələblər:
 - 3-4 addım-addım həll olunmuş nümunə (asandan çətinə), sonda şagird üçün 1 sual ("Özün yoxla") və onun həlli.
 - Rəqəmlərdə SƏHV OLMAMALIDIR: hər hesablamanı checks-də yaz. Kiçik, rahat rəqəmlər seç.
 - Ekran mətni qısa olsun (sətirdə 8 sözə qədər); narration ekrandakını izah etsin.
+- DARIXDIRICI OLMASIN: səhnələrin ən azı yarısı ANİMASİYA olsun (board, reaction, factor, fraction, numberline, chart, molar).
+  Hər anlayışı ŞƏKİLLƏ göstər, sonra izah et. Bütün həll olunmuş nümunələri "board" ilə ver: fiqurlar addım-addım çəkilsin, bərabərliklər
+  fiqurların özlərindən qurulsun ([id] simvolları). "explain" yalnız qısa keçidlər üçün (ən çox 3 dəfə), ardıcıl iki "explain" olmasın.
+  ${SUBJECT === 'Kimya' ? 'Kimya: hər reaksiyanı "reaction" ilə göstər (atomlar ayrılıb yenidən birləşsin); molekulları "board" daxilində atom fiqurları ilə çək.' : ''}
+  ${SUBJECT === 'Fizika' ? 'Fizika: hərəkəti "move" ilə (cisim sürüşsün), qüvvələri "arrow" ilə, asılılıqları "graph" ilə göstər.' : ''}
+  ${SUBJECT === 'Riyaziyyat' ? 'Riyaziyyat: həndəsəni fiqurlarla, ədədləri ədəd oxu/kəsr/diaqramla, ifadələri addım-addım board sətirləri ilə göstər.' : ''}
+- İzah ətraflı olsun: hər addımda "niyə belə edirik" de, gündəlik həyatdan misal gətir.
 - Dərslikdən mətn köçürmə, öz izahını və öz nümunələrini yaz.
 ${SCHEMA}
 ${fix}
 Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 90 simvol)","description":"2-3 cümləlik YouTube təsviri","scenes":[...]}`,
-    { maxTokens: 10000, temperature: 0.5, mock: () => ({ title: topic, scenes: [] }) });
+    { maxTokens: 16000, temperature: 0.5, mock: () => ({ title: topic, scenes: [] }) });
     errors = validate(lesson);
     if (errors.length) {
       console.warn(`   [check] attempt ${attempt + 1}: ${errors.slice(0, 6).join(' | ')}`);
