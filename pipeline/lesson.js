@@ -5,6 +5,7 @@
 // in code before anything is rendered (and the on-screen math in Remotion is
 // computed by code, not by AI). Voice: Edge az-AZ neural. Video: Remotion.
 import 'dotenv/config';
+import { writeLessonScene, installScenes } from './gen-scenes.js';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile, rm, mkdtemp, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -311,6 +312,21 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
     sc.beats = beats;
     sc.seconds = await probeDuration(wav);
     parts.push(wav);
+  }
+  // free-form animation: every explaining scene is re-drawn by the AI for exactly its sentences, knowing when the teacher says each one
+  const FREE = new Set(['board', 'explain', 'steps', 'formula', 'summary']);
+  const codes = [];
+  if (process.env.LESSON_FREEFORM !== '0') {
+    for (const [i, sc] of scenes.entries()) {
+      if (!FREE.has(sc.type) || !sc.say?.length) continue;
+      try {
+        const code = await writeLessonScene(sc, { vertical: composition === 'LessonShort', subject: SUBJECT, grade, topic: title, beats: sc.beats, T: sc.seconds });
+        if (!code) { console.warn(`   [free] scene ${i + 1}: kept the classic drawing`); continue; }
+        sc.heading = sc.heading || sc.title || ''; sc.index = codes.length; sc.type = 'code'; codes.push(code);
+        console.log(`   [free] scene ${i + 1}/${scenes.length}: custom animation OK`);
+      } catch (e) { console.warn(`   [free] scene ${i + 1}: ${String(e.message).slice(0, 100)} - classic drawing`); }
+    }
+    await installScenes(REMOTION_DIR, codes);
   }
   const list = path.join(work, `${tag}-vo.txt`);
   await writeFile(list, parts.map((x) => `file '${x.replaceAll('\\', '/')}'`).join('\n'));
