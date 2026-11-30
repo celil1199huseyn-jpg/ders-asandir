@@ -6,6 +6,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const output = path.join(root, 'output');
+const ffprobe = (file) => new Promise((resolve) => {
+  const proc = spawn(process.env.FFPROBE_PATH || 'ffprobe', [
+    '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', file,
+  ], { stdio: 'ignore' });
+  proc.on('error', () => resolve(false));
+  proc.on('close', (code) => resolve(code === 0));
+});
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 const server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), '--config', 'vite.config.ts'], {
@@ -46,12 +53,19 @@ try {
   await render.click();
   const deadline = Date.now() + 420000;
   let mp4;
+  let lastSize = 0;
+  let stableSamples = 0;
   while (Date.now() < deadline) {
     const files = await readdir(output, { recursive: true });
-    mp4 = files.find((file) => String(file).toLowerCase().endsWith('.mp4'));
-    if (mp4) {
-      const candidate = path.join(output, mp4);
-      if ((await stat(candidate)).size > 100000) { mp4 = candidate; break; }
+    const relative = files.find((file) => String(file).toLowerCase().endsWith('.mp4'));
+    if (relative) {
+      const candidate = path.join(output, relative);
+      const currentSize = (await stat(candidate)).size;
+      if (currentSize > 100000) {
+        stableSamples = currentSize === lastSize ? stableSamples + 1 : 0;
+        lastSize = currentSize;
+        if (stableSamples >= 2 && await ffprobe(candidate)) { mp4 = candidate; break; }
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
