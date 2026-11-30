@@ -3,6 +3,7 @@
 // trees, GCD/LCM, fractions, charts) are calculated here in code, never by AI.
 import React from 'react';
 import { AbsoluteFill, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Board, Reaction } from './Visual.jsx';
 
 const C = {
   bg: '#0f1b2d', panel: '#16263d', text: '#f4f7fb', dim: '#9fb3c8',
@@ -300,7 +301,8 @@ const Molar = ({ s, subject, frames }) => {
 };
 
 const SCENES = { title: Title, explain: Explain, formula: Formula, steps: Steps, factor: FactorScene, gcdlcm: GcdLcm,
-  numberline: NumberLine, fraction: FractionPie, chart: BarChart, summary: Summary, molar: Molar };
+  numberline: NumberLine, fraction: FractionPie, chart: BarChart, summary: Summary, molar: Molar,
+  board: Board, reaction: Reaction };
 
 export const Lesson = ({ subject, grade, scenes }) => {
   const { fps } = useVideoConfig();
