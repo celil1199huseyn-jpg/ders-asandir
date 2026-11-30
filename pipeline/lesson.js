@@ -421,7 +421,12 @@ async function generateLessonThumbnail({ work, outBase, subject, grade, lessonNu
     await ffmpeg(['-i', png, '-q:v', '2', jpg]);
     candidates.push(jpg);
   }
-  const review = await selectThumbnail({ paths: candidates, subject, grade, title });
+  let review;
+  try { review = await selectThumbnail({ paths: candidates, subject, grade, title }); }
+  catch (error) {
+    console.warn(`   [thumbnail] AI comparison unavailable; storing all candidates for manual review: ${String(error.message).slice(0, 140)}`);
+    review = { winner: 0, scores: [], manualReviewRequired: true };
+  }
   const selected = candidates[review.winner];
   if (!selected || !(await stat(selected)).size) throw new Error('Thumbnail quality gate did not return a usable candidate.');
   if (review.scores.some((item) => Number(item.score) < 1 || Number(item.score) > 5)) throw new Error('Thumbnail quality gate returned invalid candidate scores.');
@@ -509,7 +514,7 @@ Return JSON: {"scenes":[...${part.length} scenes...]}`, { maxTokens: 7000, tempe
   return { title: plan.title || topic, seoTitle: plan.seoTitle, description: plan.description, scenes };
 }
 
-async function writeShort(lesson, topic, grade) {
+async function writeShort(lesson, topic, grade, variant = 0) {
   let short; let errors = ['not generated']; let fix = '';
   for (let attempt = 0; attempt < 3 && errors.length; attempt++) {
     short = await completeJSON(`Bu dərsdən 45-55 saniyəlik şaquli YouTube Shorts hazırla (Azərbaycan dilində).
@@ -561,11 +566,18 @@ async function main() {
     const final = await renderScenes(lesson.scenes, 'Lesson', work, 'long', lesson.title, grade);
     const longVoice = voiceUsed; const longAnim = animUsed;
     console.log('[6/8] making the Shorts version...');
-    let shortFinal = null; let short = null;
-    try {
-      short = await writeShort(lesson, topic, grade);
-      shortFinal = await renderScenes(short.scenes, 'LessonShort', work, 'short', lesson.title, grade);
-    } catch (e) { console.warn(`   [short] skipped: ${e.message.slice(0, 300)}`); }
+    const shorts = [];
+    for (let variant = 0; variant < 2; variant++) {
+      try {
+        const shortTopic = `${topic}; angle: ${variant === 0 ? 'why place value changes a digit' : 'how zero holds a place in a number'}`;
+        const short = await writeShort(lesson, shortTopic, grade, variant);
+        const shortFinal = await renderScenes(short.scenes, 'LessonShort', work, `short-${variant + 1}`, lesson.title, grade);
+        shorts.push({ short, final: shortFinal, variant });
+      } catch (e) {
+        console.warn(`   [short ${variant + 1}] skipped: ${e.message.slice(0, 300)}`);
+      }
+    }
+    if (shorts.length < 2) throw new Error(`Only ${shorts.length} Shorts passed generation; two are required.`);
     console.log('[7/8] saving...');
     const outDir = OUT_DIR;
     await mkdir(outDir, { recursive: true });
@@ -579,14 +591,14 @@ async function main() {
       tags: [SUBJECT, `${grade}-ci sinif`, topic, 'dərs', 'izah'], hashtags: [], commentCta: 'Sualın varsa, şərhdə yaz!'
     };
     await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, voice: longVoice, anim: longAnim, parent: process.env.PARENT_JOB || null }, seo, thumbnailReview, script: { scenes: lesson.scenes } }, null, 2));
-    if (shortFinal) {
-      const sb = path.join(outDir, `${stamp}-short`);
+    for (const { short, final: shortFinal, variant } of shorts) {
+      const sb = path.join(outDir, `${stamp}-short-${variant + 1}`);
       await copyFile(shortFinal, `${sb}.mp4`);
       await ffmpeg(['-ss', '1', '-i', shortFinal, '-frames:v', '1', '-q:v', '3', `${sb}-thumb-A.jpg`]);
       const sseo = { title: (short.seoTitle || `${topic} — 1 dəqiqədə`).slice(0, 95), description: `${SUBJECT} · ${grade}-ci sinif: ${topic}\nTam dərs kanalımızda!\n\n#shorts #${SUBJECT.toLowerCase()} #dərs`,
         tags: [SUBJECT, topic, 'shorts', 'dərs'], hashtags: [], commentCta: '' };
-      await writeFile(`${sb}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, isShort: true, voice: voiceUsed, anim: animUsed, parent: process.env.PARENT_JOB || null }, seo: sseo, script: { scenes: short.scenes } }, null, 2));
-      console.log(`   -> short saved to ${OUT_REL}/${stamp}-short.mp4`);
+      await writeFile(`${sb}.json`, JSON.stringify({ topicInfo: { topic, subject: SUBJECT, grade, index, isShort: true, shortNumber: variant + 1, voice: voiceUsed, anim: animUsed, parent: process.env.PARENT_JOB || null }, seo: sseo, script: { scenes: short.scenes } }, null, 2));
+      console.log(`   -> short saved to ${OUT_REL}/${stamp}-short-${variant + 1}.mp4`);
     }
     console.log(`[8/8] ${SUBJECT} ${grade}: ${topic}`);
     console.log(`   -> saved to ${OUT_REL}/${stamp}-long.mp4`);

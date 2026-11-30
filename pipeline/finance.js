@@ -7,11 +7,11 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { completeJSON } from './lib/llm.js';
-import { ffmpeg, probeDuration } from './lib/ffmpeg.js';
+import { ffmpeg, probeDuration, probeMedia } from './lib/ffmpeg.js';
 import { geminiRaw } from './lib/gemini.js';
 import { musicFor } from './lib/music.js';
+import { teacherVoice } from './lib/teacherVoice.js';
 import { authorStory, writeSceneCode, installScenes } from './gen-scenes.js';
 
 const REMOTION_DIR = path.resolve(process.env.REMOTION_DIR || path.join('..', '..', 'remotion-video'));
@@ -19,24 +19,6 @@ const OUT_DIR = path.resolve(process.env.LESSON_OUT_DIR || path.join('out', 'les
 const HISTORY = path.resolve(process.env.FIN_HISTORY || path.join('data', 'finance-history.json'));
 const KINDS = ['jar', 'figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pile', 'ball', 'ground', 'platform', 'terrain', 'counter', 'text',
   'line', 'arrow', 'circle', 'rect', 'polygon', 'point', 'graph'];
-
-async function financeEdgeVoice(text, outPath) {
-  const tts = new MsEdgeTTS();
-  await tts.setMetadata(process.env.FIN_TTS_VOICE || 'en-US-AndrewMultilingualNeural', OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-  const { audioStream } = tts.toStream(text, { rate: '-5%' });
-  const chunks = [];
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Edge TTS timed out')), 60_000);
-    audioStream.on('data', (chunk) => chunks.push(chunk));
-    audioStream.on('end', () => { clearTimeout(timer); resolve(); });
-    audioStream.on('error', (error) => { clearTimeout(timer); reject(error); });
-  });
-  tts.close?.();
-  const audio = Buffer.concat(chunks);
-  if (audio.length < 1000) throw new Error('Edge TTS returned empty narration');
-  await writeFile(outPath, audio);
-  return outPath;
-}
 
 // The model does NOT draw: it picks ready-made RECIPES (clear, big, proven layouts) and fills in the words and numbers.
 const STYLE = `STYLE: pure black screen, ONE gold glowing stick-figure hero who appears in every scene, natural American-English narration and short English captions.
@@ -395,13 +377,13 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
       await ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', String(total), '-c:a', 'aac', '-b:a', '64k', voice]);
       voiceUsed = 'musiqisiz (musiqini sən əlavə edəcəksən)';
     }
-    const voicePaths = await Promise.all(narrationLines.map((line, i) => financeEdgeVoice(line, path.join(work, `finance-voice-${i}.mp3`))));
-    const voiceLengths = await Promise.all(voicePaths.map((p) => probeDuration(p)));
+    const voicePack = await teacherVoice(narrationLines, work, 'finance-voice');
+    const voiceLengths = await Promise.all(voicePack.wavs.map((p) => probeDuration(p)));
     for (let i = 0; i < scenes.length; i++) if (voiceLengths[i] > scenes[i].seconds - 0.25) scenes[i].seconds = Number((voiceLengths[i] + 0.55).toFixed(2));
     total = scenes.reduce((a, sc) => a + sc.seconds, 0);
     if (total > 58) throw new Error(`Narration exceeds the Short duration limit (${total.toFixed(1)} seconds)`);
     const music = await musicFor(total, work, 'finance-music');
-    voiceUsed = `${process.env.FIN_TTS_VOICE || 'en-US-AndrewMultilingualNeural'} (Edge Neural) + ${music.source}`;
+    voiceUsed = `${voicePack.model} + ${music.source}`;
     console.log(`   -> ${voiceUsed}, ${total.toFixed(1)} s`);
     console.log('[4/5] animating (Remotion)...');
     const props = path.join(work, 'fin-props.json');
@@ -415,24 +397,45 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     await run('npx', ['remotion', 'render', 'src/index.jsx', comp, q(silent), `--props=${q(props)}`,
       `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
     const final = path.join(work, 'fin-final.mp4');
-    const audioInputs = voicePaths.flatMap((audio) => ['-i', audio]);
+    const audioInputs = voicePack.wavs.flatMap((audio) => ['-i', audio]);
     audioInputs.push('-i', music.path);
-    const audioFilters = voicePaths.map((_, i) => {
+    const audioFilters = voicePack.wavs.map((_, i) => {
       const delay = Math.round((scenes.slice(0, i).reduce((n, scene) => n + scene.seconds, 0) + 0.18) * 1000);
       return `[${i + 1}:a]adelay=${delay}|${delay},volume=1[voice${i}]`;
     });
-    audioFilters.push(`[${voicePaths.length + 1}:a]volume=0.12[bed]`);
-    audioFilters.push(`${voicePaths.map((_, i) => `[voice${i}]`).join('')}[bed]amix=inputs=${voicePaths.length + 1}:duration=longest:normalize=0:dropout_transition=0,alimiter=limit=0.95,atrim=0:${total}[aout]`);
+    audioFilters.push(`[${voicePack.wavs.length + 1}:a]volume=0.12[bed]`);
+    audioFilters.push(`${voicePack.wavs.map((_, i) => `[voice${i}]`).join('')}[bed]amix=inputs=${voicePack.wavs.length + 1}:duration=longest:normalize=0:dropout_transition=0,alimiter=limit=0.95,atrim=0:${total}[aout]`);
     await ffmpeg(['-i', silent, ...audioInputs, '-filter_complex', audioFilters.join(';'), '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-t', String(total), '-movflags', '+faststart', final]);
+    const media = await probeMedia(final);
+    const video = media.streams?.find((stream) => stream.codec_type === 'video');
+    const audio = media.streams?.find((stream) => stream.codec_type === 'audio');
+    if (!String(media.format?.format_name || '').split(',').includes('mp4') || video?.width !== 1080 || video?.height !== 1920 || !audio) throw new Error('Finance quality gate failed: MP4, 1080x1920 video, and audio are all required.');
+    const [fpsN, fpsD] = String(video.avg_frame_rate || video.r_frame_rate || '0/1').split('/').map(Number);
+    if (!fpsD || Math.abs(fpsN / fpsD - 30) > 0.01) throw new Error(`Finance quality gate failed: expected 30 fps, got ${fpsN}/${fpsD}.`);
+    await ffmpeg(['-i', final, '-f', 'null', '-']);
+    console.log(`   [quality] MP4 decode OK · 1080x1920 · 30 fps · ${Number(video.duration || media.format.duration).toFixed(1)} s · audio present`);
 
     console.log('[5/5] saving...');
     await mkdir(OUT_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const base = path.join(OUT_DIR, `${stamp}-fin-short`);
     await copyFile(final, `${base}.mp4`);
-    await ffmpeg(['-ss', '1.5', '-i', final, '-frames:v', '1', '-q:v', '3', `${base}-thumb-A.jpg`]);
+    const qq = (x) => (process.platform === 'win32' ? `"${x}"` : x);
+    const thumbnailCandidates = [];
+    for (let variant = 0; variant < 3; variant++) {
+      const props = path.join(work, `finance-thumb-${variant}.json`);
+      const png = path.join(work, `finance-thumb-${variant}.png`);
+      const jpg = `${base}-thumb-candidate-${String.fromCharCode(65 + variant)}.jpg`;
+      await writeFile(props, JSON.stringify({ variant, title: topic }));
+      await run('npx', ['remotion', 'still', 'src/index.jsx', 'FinanceThumbnail', qq(png), `--props=${qq(props)}`, '--log=error'], { cwd: REMOTION_DIR });
+      await ffmpeg(['-i', png, '-q:v', '2', jpg]);
+      thumbnailCandidates.push(jpg);
+    }
+    await copyFile(thumbnailCandidates[0], `${base}-thumb-A.jpg`);
     const seo = { title: (v.seoTitle || topic).slice(0, 95), description: v.description || '', tags: Array.isArray(v.tags) ? v.tags.slice(0, 15) : [], hashtags: [], commentCta: '' };
-    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { kind: 'finance', topic, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, sources: v.sources || (research ? [CFPB_SOURCE] : []), seo, script: { scenes, narration: narrationLines } }, null, 2));
+    await writeFile(`${base}.json`, JSON.stringify({ topicInfo: { kind: 'finance', topic, voice: voiceUsed, parent: process.env.PARENT_JOB || null }, sources: v.sources || (research ? [CFPB_SOURCE] : []), seo,
+      thumbnailReview: { status: 'manual visual review required before selection', candidates: thumbnailCandidates.map((file) => path.basename(file)), selected: path.basename(thumbnailCandidates[0]) },
+      script: { scenes, narration: narrationLines } }, null, 2));
     history.push({ topic, at: new Date().toISOString() });
     await mkdir(path.dirname(HISTORY), { recursive: true });
     await writeFile(HISTORY, JSON.stringify(history.slice(-300), null, 1));

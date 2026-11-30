@@ -311,14 +311,24 @@ const Molar = ({ s, subject, frames }) => {
 
 
 // a scene whose animation was written by the AI for exactly this lesson sentence by sentence (src/gen)
-const Code = ({ s, frames }) => {
+class CodeSceneBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { console.warn(`[visual] custom scene ${this.props.index} failed; using its checked board artwork: ${String(error?.message || error).slice(0, 140)}`); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+const Code = ({ s, frames, subject }) => {
   const frame = useCurrentFrame(); const { fps, width, height } = useVideoConfig(); const t = frame / fps;
   const vertical = height > width; const Comp = GEN[s.index];
   const beats = Array.isArray(s.beats) ? s.beats.map(Number) : [];
+  const fallback = <Board s={s} subject={subject} frames={frames} />;
   return (
     <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 40%, #1a2a44 0%, #0b1424 80%)', fontFamily: FONT }}>
       <svg width="100%" height="100%" viewBox={vertical ? '0 0 100 178' : '0 0 178 100'} style={{ position: 'absolute', inset: 0 }}>
-        {Comp ? <Comp t={t} K={K} beats={beats} T={frames / fps} W={vertical ? 100 : 178} H={vertical ? 178 : 100} /> : null}
+        <CodeSceneBoundary index={s.index} fallback={fallback}>
+          {Comp ? <Comp t={t} K={K} beats={beats} T={frames / fps} W={vertical ? 100 : 178} H={vertical ? 178 : 100} /> : fallback}
+        </CodeSceneBoundary>
       </svg>
       {s.heading ? <div style={{ position: 'absolute', top: vertical ? 170 : 26, left: 40, right: 40, textAlign: 'center', fontSize: vertical ? 52 : 40, fontWeight: 800, color: '#ffc83d', textShadow: '0 0 16px rgba(255,200,61,0.4)', opacity: Math.min(1, t / 0.3) }}>{s.heading}</div> : null}
     </AbsoluteFill>
