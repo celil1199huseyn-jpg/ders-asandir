@@ -71,6 +71,7 @@ jobs:
           REMOTION_CONCURRENCY: '4'
           LESSON_REVIEW_REQUIRED: '1'
           LESSON_FREEFORM: '0'
+          LESSON_OFFLINE: '1'
           LESSON_CURRICULUM: pipeline/config/curriculum.json
           LESSON_PROGRESS_FILE: data/published-progress-${{ matrix.subject }}.json
           LESSON_OUT_DIR: out/lessons

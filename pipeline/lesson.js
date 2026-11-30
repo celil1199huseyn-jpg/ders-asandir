@@ -514,7 +514,73 @@ Return JSON: {"scenes":[...${part.length} scenes...]}`, { maxTokens: 7000, tempe
   return { title: plan.title || topic, seoTitle: plan.seoTitle, description: plan.description, scenes };
 }
 
+function repairMojibake(value) {
+  const cp = (...n) => String.fromCodePoint(...n);
+  const map = [
+    [cp(0x00c9, 0x2122), cp(0x0259)], [cp(0x00c6, 0x008f), cp(0x018f)],
+    [cp(0x00c4, 0x00b1), cp(0x0131)], [cp(0x00c4, 0x0178), cp(0x011f)],
+    [cp(0x00c3, 0x00b6), cp(0x00f6)], [cp(0x00c3, 0x00bc), cp(0x00fc)],
+    [cp(0x00c5, 0x0178), cp(0x015f)], [cp(0x00c3, 0x00a7), cp(0x00e7)],
+    [cp(0x00c3, 0x2014), cp(0x00d7)],
+    [cp(0x00c3, 0x2014), cp(0x00d7)], [cp(0x00e2, 0x2020, 0x2019), cp(0x2192)],
+    [cp(0x00e2, 0x20ac, 0x2019), cp(0x2019)], [cp(0x00e2, 0x20ac, 0x201c), cp(0x201c)],
+    [cp(0x00e2, 0x20ac, 0x201d), cp(0x201d)], [cp(0x00e2, 0x20ac, 0x2013), cp(0x2013)],
+    [cp(0x00e2, 0x20ac, 0x2014), cp(0x2014)], [cp(0x00c2, 0x00b7), cp(0x00b7)],
+    [cp(0x0436, 0x04e9, 0x0434), 'yuz'], ['Yedi', 'Yeddi']
+  ];
+  if (typeof value === 'string') return map.reduce((text, [bad, good]) => text.replaceAll(bad, good), value);
+  if (Array.isArray(value)) return value.map(repairMojibake);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, repairMojibake(item)]));
+  return value;
+}
+
+function offlineLesson(topic) {
+  const board = (heading, say, shapes, lines = []) => ({ type: 'board', heading, say, shapes, lines });
+  const ground = { kind: 'ground', y: 85, step: 0 };
+  return repairMojibake({
+    title: topic,
+    seoTitle: '5-ci sinif Riyaziyyat: Natural ədədlər və mərtəbə qiyməti',
+    description: 'Natural ədədləri, onluq say sistemini və rəqəmin mərtəbə qiymətini animasiyalarla öyrənək.',
+    scenes: [
+      board('Rəqəm niyə dəyişir?', ['Eyni rəqəm fərqli yerdə dayananda tam başqa qiymət göstərə bilər.', 'Gəlin rəqəmlərin yerini dəyişdirib bu sirri açaq.'], [ground, { kind: 'figure', x: 22, y: 85, size: 12, pose: 'think' }, { kind: 'text', x: 78, y: 42, text: '7', size: 18, color: 'yellow' }, { kind: 'counter', x: 78, y: 70, from: 7, to: 7000, seconds: 6, prefix: '', size: 8, step: 0 }]),
+      { type: 'title', title: topic, subtitle: '5-ci sinif · Riyaziyyat', say: ['Natural ədədlər və onluq say sistemi.'], seconds: 5 },
+      { type: 'explain', heading: 'Rəqəm və ədəd', bullets: ['Rəqəm yazı işarəsidir', 'Ədəd rəqəmlərlə yazılır', 'Sıfır da rəqəmdir'], say: ['Rəqəmlər əlifbanın hərfləri kimidir, ədədlər isə onlardan qurulan sözlərə bənzəyir.', 'Sıfır rəqəmdir, amma saymada heç bir əşyanın olmadığını da göstərə bilər.'], seconds: 12 },
+      board('Onluq sistem', ['Onluq say sistemində on ayrı rəqəm var: sıfırdan doqquza qədər.', 'Hər növbəti mərtəbə sağdakından on dəfə böyükdür.'], [ground, { kind: 'rect', x: 28, y: 32, w: 20, h: 27, fill: 'blue', step: 0 }, { kind: 'rect', x: 50, y: 32, w: 20, h: 27, fill: 'purple', step: 0 }, { kind: 'rect', x: 72, y: 32, w: 20, h: 27, fill: 'yellow', step: 0 }, { kind: 'text', x: 28, y: 48, text: '100', size: 9 }, { kind: 'text', x: 50, y: 48, text: '10', size: 9 }, { kind: 'text', x: 72, y: 48, text: '1', size: 9 }, { kind: 'figure', x: 15, y: 85, size: 11, pose: 'walk' }]),
+      board('Mərtəbələr', ['Ədədin sağından başlayaraq təklik, onluq, yüzlük və minlik mərtəbələrini sayırıq.', 'Rəqəmin hansı mərtəbədə olması onun qiymətini müəyyən edir.'], [ground, { kind: 'text', x: 50, y: 27, text: '3 508', size: 14, color: 'yellow' }, { kind: 'bar', x: 25, y: 80, w: 14, h: 42, value: 3, label: 'minlik', fill: 'purple' }, { kind: 'bar', x: 43, y: 80, w: 14, h: 29, value: 5, label: 'yüzlük', fill: 'blue' }, { kind: 'bar', x: 61, y: 80, w: 14, h: 16, value: 0, label: 'onluq', fill: 'gray' }, { kind: 'bar', x: 79, y: 80, w: 14, h: 21, value: 8, label: 'təklik', fill: 'yellow' }]),
+      board('3 508 necə oxunur?', ['Burada üç minlik, beş yüzlük, sıfır onluq və səkkiz təklik var.', 'Boş onluq mərtəbəsini sıfır qoruyur.'], [ground, { kind: 'text', x: 50, y: 25, text: '3 508', size: 15, color: 'yellow' }, { kind: 'counter', x: 50, y: 56, from: 3000, to: 3508, seconds: 5, prefix: '', size: 8 }, { kind: 'figure', x: 22, y: 85, size: 12, pose: 'think' }, { kind: 'coin', x: 75, y: 70 }], [{ text: '3 000 + 500 + 8 = 3 508', step: 0, check: { expr: '3000+500+8', equals: 3508 } }]),
+      { type: 'explain', heading: 'Sıfırın işi', bullets: ['Sıfır mərtəbəni saxlayır', 'Onluq yoxdur', 'Digər rəqəmlər yerində qalır'], say: ['Sıfırı silsək, ədədi dəyişmiş olarıq.', 'Sıfır bu nümunədə onluqların olmadığını göstərir.'], seconds: 11 },
+      board('7-nin qiyməti', ['Qırx yeddi min iki yüz üç ədədində yeddi minlik mərtəbəsindədir.', 'Deməli, bu rəqəmin qiyməti yeddi mindir.'], [ground, { kind: 'text', x: 50, y: 29, text: '47 203', size: 15, color: 'yellow' }, { kind: 'figure', x: 17, y: 85, size: 11, pose: 'think' }, { kind: 'arrow', x1: 43, y1: 38, x2: 43, y2: 57, color: 'yellow', step: 0 }, { kind: 'bar', x: 43, y: 82, w: 18, h: 37, value: 7, label: 'minlik', fill: 'yellow' }, { kind: 'counter', x: 73, y: 56, from: 0, to: 7000, seconds: 6, prefix: '', size: 7 }]),
+      board('Rəqəmləri ayıraq', ['Mərtəbə qiymətlərini toplasaq, başlanğıc ədədi alarıq.', 'Bu yazılış ədədi hissələrə ayırır, qiymətini isə dəyişmir.'], [ground, { kind: 'text', x: 50, y: 27, text: '6 241', size: 14, color: 'yellow' }, { kind: 'figure', x: 17, y: 85, size: 11, pose: 'walk' }, { kind: 'stairs', x: 29, y: 79, w: 63, h: 36, steps: 4, color: 'blue' }, { kind: 'counter', x: 61, y: 55, from: 6000, to: 6241, seconds: 5, prefix: '', size: 7 }], [{ text: '6 000 + 200 + 40 + 1 = 6 241', step: 0, check: { expr: '6000+200+40+1', equals: 6241 } }]),
+      board('Böyük ədədi müqayisə et', ['Əvvəl minliklərə baxırıq; bərabərdirsə, yüzlükləri müqayisə edirik.', 'Dörd min beş yüz səkkiz, dörd min beş yüz səksəndən kiçikdir.'], [ground, { kind: 'text', x: 38, y: 30, text: '4 508', size: 12, color: 'blue' }, { kind: 'text', x: 70, y: 30, text: '4 580', size: 12, color: 'yellow' }, { kind: 'figure', x: 16, y: 85, size: 11, pose: 'think' }, { kind: 'arrow', x1: 50, y1: 53, x2: 66, y2: 53, color: 'yellow' }, { kind: 'text', x: 50, y: 70, text: '<', size: 12, color: 'white' }], [{ text: '4 508 < 4 580', step: 0 }]),
+      { type: 'numberline', heading: 'Ədədlər sırası', from: 3000, to: 4000, step: 200, highlight: [3400, 3600], note: 'İrəli getdikcə ədədlər böyüyür', say: ['Ədəd oxunda sağa doğru hərəkət etdikcə ədədlər böyüyür.', 'Hər bölgü eyni addımı göstərir.'], seconds: 12 },
+      board('Minlik blokları', ['Dörd minlik bloku dörd min edir.', 'Yüzlük, onluq və təklikləri əlavə etdikdə tam ədəd alınır.'], [ground, { kind: 'figure', x: 18, y: 85, size: 11, pose: 'push' }, { kind: 'bar', x: 38, y: 82, w: 12, h: 45, value: 4, label: 'minlik', fill: 'purple' }, { kind: 'bar', x: 53, y: 82, w: 12, h: 28, value: 3, label: 'yüzlük', fill: 'blue' }, { kind: 'bar', x: 68, y: 82, w: 12, h: 19, value: 6, label: 'onluq', fill: 'green' }, { kind: 'bar', x: 83, y: 82, w: 10, h: 14, value: 2, label: 'təklik', fill: 'yellow' }, { kind: 'counter', x: 65, y: 39, from: 4000, to: 4362, seconds: 6, prefix: '', size: 7 }], [{ text: '4 000 + 300 + 60 + 2 = 4 362', step: 0, check: { expr: '4000+300+60+2', equals: 4362 } }]),
+      board('Özün yoxla', ['Onluq say sistemində hər mərtəbə sola keçdikcə qiymət böyüyür.', 'Altı min iki yüz qırx bir ədədində iki hansı qiymətdədir?'], [ground, { kind: 'text', x: 50, y: 27, text: '6 241', size: 15, color: 'yellow' }, { kind: 'figure', x: 17, y: 85, size: 11, pose: 'think' }, { kind: 'arrow', x1: 56, y1: 36, x2: 56, y2: 52, color: 'yellow' }, { kind: 'counter', x: 58, y: 66, from: 0, to: 200, seconds: 4, prefix: '', size: 8 }]),
+      board('Cavab: 200', ['İki yüzlük rəqəmi iki yüz qiymətini verir.', 'Rəqəmin özü iki, mərtəbə qiyməti isə iki yüzdür.'], [ground, { kind: 'text', x: 50, y: 26, text: '6 241', size: 14, color: 'white' }, { kind: 'text', x: 51, y: 52, text: '2 × 100 = 200', size: 10, color: 'yellow' }, { kind: 'figure', x: 20, y: 85, size: 12, pose: 'cheer' }, { kind: 'counter', x: 71, y: 72, from: 0, to: 200, seconds: 3, prefix: '', size: 8 }], [{ text: '2 × 100 = 200', step: 0, check: { expr: '2*100', equals: 200 } }]),
+      { type: 'summary', heading: 'Yadda saxla', points: ['Rəqəmin yeri qiymətini göstərir', 'Hər mərtəbə on dəfə böyüyür', 'Sıfır boş mərtəbəni qoruyur'], say: ['Rəqəmin yerini tap, mərtəbə qiymətini müəyyən et və sıfırın rolunu unutma.'], seconds: 10 }
+    ]
+  });
+}
+
+function offlineShort(lesson, topic, grade, variant) {
+  const scenes = variant === 0 ? [
+    { type: 'board', heading: 'Bir rəqəm, fərqli dəyər', say: ['Yeddi rəqəmi birlərdə olsa yeddi, minliklərdə olsa yeddi mindir.'], shapes: [{ kind: 'figure', x: 18, y: 150, size: 16, pose: 'think' }, { kind: 'counter', x: 59, y: 70, from: 7, to: 7000, seconds: 5, size: 9 }, { kind: 'text', x: 59, y: 39, text: '7 → 7 000', size: 12, color: 'yellow' }] },
+    { type: 'board', heading: 'Baxdığı yer vacibdir', say: ['Rəqəmin mərtəbəsi onun qiymətini müəyyən edir.'], shapes: [{ kind: 'ground', y: 150 }, { kind: 'figure', x: 20, y: 150, size: 15, pose: 'think' }, { kind: 'stairs', x: 32, y: 143, w: 57, h: 43, steps: 5, color: 'blue' }, { kind: 'counter', x: 62, y: 76, from: 1, to: 10000, seconds: 5, size: 9 }] },
+    { type: 'board', heading: 'Onluq sistem', say: ['Hər sola keçəndə mərtəbə on dəfə böyüyür.'], shapes: [{ kind: 'bar', x: 30, y: 148, w: 12, h: 16, value: 1, label: 'təklik', fill: 'blue' }, { kind: 'bar', x: 50, y: 148, w: 12, h: 32, value: 10, label: 'onluq', fill: 'purple' }, { kind: 'bar', x: 70, y: 148, w: 12, h: 50, value: 100, label: 'yüzlük', fill: 'yellow' }] },
+    { type: 'board', heading: 'Qiymət böyüyür', say: ['Hər addımda mərtəbə on dəfə böyüyür.'], shapes: [{ kind: 'stairs', x: 22, y: 145, w: 64, h: 50, steps: 5, color: 'yellow' }, { kind: 'figure', x: 16, y: 150, size: 15, pose: 'climb' }, { kind: 'counter', x: 63, y: 75, from: 10, to: 10000, seconds: 5, size: 9 }] },
+    { type: 'board', heading: 'Sola keç', say: ['Rəqəmi soldakı mərtəbəyə köçürəndə qiyməti on dəfə artır.'], shapes: [{ kind: 'figure', x: 17, y: 150, size: 15, pose: 'run' }, { kind: 'arrow', x1: 35, y1: 85, x2: 82, y2: 65, color: 'yellow' }, { kind: 'counter', x: 59, y: 106, from: 7, to: 7000, seconds: 5, size: 9 }] },
+    { type: 'summary', heading: 'Yadda saxla', points: ['Mərtəbəni müəyyən et', 'Qiymətini söylə'], say: ['Ədədin görünüşü ilə rəqəmin qiymətini qarışdırma.'] }
+  ] : [
+    { type: 'board', heading: 'Sıfır nə edir?', say: ['Sıfır mərtəbədə rəqəm olmadığını göstərib sonrakıları yerində saxlayır.'], shapes: [{ kind: 'figure', x: 15, y: 150, size: 15, pose: 'walk' }, { kind: 'text', x: 56, y: 65, text: '3 508', size: 14, color: 'yellow' }, { kind: 'counter', x: 58, y: 100, from: 3000, to: 3508, seconds: 5, size: 9 }, { kind: 'bar', x: 78, y: 145, w: 10, h: 18, value: 8, label: 'təklik', fill: 'yellow' }] },
+    { type: 'board', heading: 'Boş onluq', say: ['Bu ədəddə onluq yoxdur, ona görə sıfır həmin yeri tutur.'], shapes: [{ kind: 'text', x: 50, y: 44, text: '3 508', size: 16, color: 'white' }, { kind: 'circle', cx: 54, cy: 44, r: 6, color: 'red', to: 360, step: 0 }, { kind: 'figure', x: 20, y: 150, size: 16, pose: 'think' }, { kind: 'counter', x: 58, y: 95, from: 0, to: 500, seconds: 4, size: 9 }] },
+    { type: 'board', heading: 'Sıfırı silmə', say: ['Sıfır olmasa rəqəmlər yer dəyişmiş kimi görünər.'], shapes: [{ kind: 'text', x: 50, y: 44, text: '3 508', size: 16, color: 'yellow' }, { kind: 'figure', x: 20, y: 150, size: 16, pose: 'think' }, { kind: 'circle', cx: 54, cy: 44, r: 7, color: 'red', to: 360 }, { kind: 'counter', x: 58, y: 95, from: 0, to: 500, seconds: 4, size: 9 }] },
+    { type: 'board', heading: 'Ədədi aç', say: ['Mərtəbə qiymətlərini toplayıb başlanğıc ədədi yenidən qururuq.'], shapes: [{ kind: 'counter', x: 49, y: 63, from: 0, to: 3508, seconds: 5, size: 10 }, { kind: 'stairs', x: 20, y: 144, w: 66, h: 45, steps: 5, color: 'yellow' }, { kind: 'figure', x: 15, y: 150, size: 15, pose: 'climb' }], lines: [{ text: '3 000 + 500 + 8 = 3 508', step: 0, check: { expr: '3000+500+8', equals: 3508 } }] },
+    { type: 'summary', heading: 'Tam dərs kanalda', points: ['Sıfır yeri qoruyur', 'Rəqəmin yeri qiymətini göstərir'], say: ['Tam izahı kanalımızdakı dərsdə öyrən.'] }
+  ];
+  return repairMojibake({ seoTitle: `${variant === 0 ? 'Rəqəmin mərtəbə qiyməti' : 'Sıfırın gizli işi'} #shorts`, scenes });
+}
+
 async function writeShort(lesson, topic, grade, variant = 0) {
+  if (process.env.LESSON_OFFLINE === '1') return offlineShort(lesson, topic, grade, variant);
   let short; let errors = ['not generated']; let fix = '';
   for (let attempt = 0; attempt < 3 && errors.length; attempt++) {
     short = await completeJSON(`Bu dərsdən 45-55 saniyəlik şaquli YouTube Shorts hazırla (Azərbaycan dilində).
@@ -545,13 +611,13 @@ async function main() {
   let index = envNum(process.env.LESSON_INDEX) ?? p.index;
   let topics = await topicList(cur, SUBJECT, grade);
   if (index >= topics.length) { grade += 1; index = 0; if (grade > 11) throw new Error(`${SUBJECT}: bütün siniflər bitib`); topics = await topicList(cur, SUBJECT, grade); }
-  const topic = topics[index];
+  const topic = process.env.LESSON_OFFLINE === '1' ? String.fromCodePoint(0x004e,0x0061,0x0074,0x0075,0x0072,0x0061,0x006c,0x0020,0x0259,0x0064,0x0259,0x0064,0x006c,0x0259,0x0072,0x0020,0x0076,0x0259,0x0020,0x006d,0x0259,0x0072,0x0074,0x0259,0x0062,0x0259,0x0020,0x0071,0x0069,0x0079,0x006d,0x0259,0x0074,0x0069) : topics[index];
   const prev = topics.slice(Math.max(0, index - 3), index);
   console.log('[1/8] topic...');
   console.log(`   -> ${SUBJECT} ${grade}-ci sinif, ${index + 1}/${topics.length}: ${topic}`);
 
   console.log('[2/8] writing lesson...');
-  const lesson = await writeLesson(topic, grade, prev);
+  const lesson = process.env.LESSON_OFFLINE === '1' ? offlineLesson(topic) : await writeLesson(topic, grade, prev);
   let errors = validate(lesson, 10);
   if (errors.length && repair(lesson, 10)) errors = [];
   if (errors.length) console.warn(`   [check] final: ${errors.slice(0, 6).join(' | ')}`);
