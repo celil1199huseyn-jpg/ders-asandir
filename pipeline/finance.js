@@ -11,50 +11,171 @@ import { completeJSON } from './lib/llm.js';
 import { ffmpeg, probeDuration } from './lib/ffmpeg.js';
 import { geminiRaw } from './lib/gemini.js';
 import { musicFor } from './lib/music.js';
+import { authorStory, writeSceneCode, installScenes } from './gen-scenes.js';
 
 const REMOTION_DIR = path.resolve(process.env.REMOTION_DIR || path.join('..', '..', 'remotion-video'));
 const OUT_DIR = path.resolve(process.env.LESSON_OUT_DIR || path.join('out', 'lessons'));
 const HISTORY = path.resolve(process.env.FIN_HISTORY || path.join('data', 'finance-history.json'));
-const KINDS = ['figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pile', 'ball', 'ground', 'platform', 'terrain', 'counter', 'text',
+const KINDS = ['jar', 'figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pile', 'ball', 'ground', 'platform', 'terrain', 'counter', 'text',
   'line', 'arrow', 'circle', 'rect', 'polygon', 'point', 'graph'];
 
-const STYLE = `STYLE: pure black background, minimal glowing stick figures. ONE hero figure in GOLD ("yellow") that appears in EVERY scene (same character, so the viewer follows ONE person);
-white/gray = other people or the bad choice. Stock-chart lines glow red when falling, gold when rising; gold coin piles; stairs/ladders/cliffs.
-There is NO voice-over: the story is understood ONLY from big animation + 1-5 word captions. If a 10-year-old could not follow it with the sound off, redo it.
-RULES THAT MAKE IT UNDERSTANDABLE (the owner rejected videos that broke them):
-1. 4-5 scenes only, each 5-9 s. EACH scene = ONE simple metaphor with ONE big thing happening. Never fill a scene with many small unrelated shapes.
-2. The hero figure is BIG and is the center of attention (size 14-18, it is drawn 2.2x larger automatically, so size 16 already fills a third of the screen). Max 3 figures per scene.
-3. Everything moves with a purpose: the hero walks/climbs along a path, a chart draws itself, a number counts up as the hero climbs, coins pile up.
-4. A number shown on screen must be the number the caption talks about, and it must fit the screen (counters are auto-fitted; keep them <= 7 characters like $4,950 or $100K).
-5. Words WIN / LOSE only when two figures are shown side by side and one clearly wins. Do not put a giant WIN/LOSE on an empty screen.
-6. Use the WHOLE canvas: ground near y 150, hero feet on it, the main object (stairs/chart/pile/cliff) spanning most of the width (w 60-95) and height (h 60-100). No empty halves.
-7. Story arc: scene 1 = the problem in a picture (hook), scenes 2-3 = the struggle / the smart habit shown as movement, last scene = the result (counter reaches the big number, pile grows, hero on top) + a 3-6 word memorable line.
-GOOD SCENE EXAMPLES (copy the level of simplicity, not the content):
-A) "One extra $5 a day": {"type":"board","full":true,"heading":"$5 a day","lines":[{"text":"Day 1","step":0},{"text":"Year 10","step":1}],"holds":[2.2,5],
- "shapes":[{"kind":"ground","y":150,"x1":0,"x2":100,"step":0},{"kind":"stairs","x":6,"y":150,"w":88,"h":95,"steps":16,"color":"white","step":0},
- {"kind":"figure","x":8,"y":150,"size":16,"color":"yellow","pose":"stand","step":0},
- {"kind":"figure","x":8,"y":150,"size":16,"color":"yellow","pose":"climb","path":[[30,128],[55,100],[80,70],[90,56]],"seconds":4.5,"endPose":"cheer","step":1},
- {"kind":"counter","x":50,"y":72,"from":0,"to":18250,"prefix":"$","seconds":4.5,"size":9,"color":"yellow","step":1}]}
-B) "A bad day is just a dip": {"type":"board","full":true,"heading":"One bad day","lines":[{"text":"It hurts...","step":0},{"text":"...then it grows","step":1}],"holds":[3,4],
- "shapes":[{"kind":"trend","x":4,"y":60,"w":92,"h":80,"series":[3,4,5,6,7,6,3,4,6,8,10,12,15],"seconds":6,"rider":{"at":12,"pose":"cheer","color":"yellow"},"step":0}]}
-C) "Two people, same salary": {"type":"board","full":true,"heading":"Same salary","lines":[{"text":"Spends it all","step":1},{"text":"Saves $5 a day","step":1}],"holds":[2,5],
- "shapes":[{"kind":"ground","y":150,"x1":0,"x2":100,"step":0},{"kind":"figure","x":25,"y":150,"size":16,"color":"gray","pose":"sad","label":"Him","step":0},{"kind":"figure","x":75,"y":150,"size":16,"color":"yellow","pose":"stand","label":"You","step":0},
- {"kind":"pile","x":75,"y":135,"w":14,"count":30,"step":1},{"kind":"counter","x":75,"y":72,"from":0,"to":1825,"prefix":"$","seconds":4,"size":8,"color":"yellow","step":1},{"kind":"counter","x":25,"y":72,"from":0,"to":0,"prefix":"$","seconds":1,"size":8,"color":"gray","step":1}]}`;
+// The model does NOT draw: it picks ready-made RECIPES (clear, big, proven layouts) and fills in the words and numbers.
+const STYLE = `STYLE: pure black screen, ONE gold glowing stick-figure hero who appears in every scene, no voice, only animation + short English captions.
+The viewer must understand the story with the sound off. So every scene shows ONE literal cause-and-effect picture: money going into a jar, a person climbing stairs while the money counter grows, two people side by side with different results, a chart that dips and recovers.
+Never use generic headings like "The Problem" / "The Struggle" / "The Result": the heading is a concrete 2-4 word phrase ("$5 a day", "Same salary", "One bad day").`;
 
-const SCHEMA = `Canvas: x 0..100 (left->right), y 0..178 (top->bottom) = the whole vertical phone screen. The top 0-58 is reserved for the heading + the ONE caption of the current step (drawn there automatically): put nothing there. Counters/numbers at y 68-100, above the hero/pile.
-Ground line around y 150. Figures: (x,y) = FEET, size 12-18 (auto-enlarged).
-Scene = {"type":"board","full":true,"heading":"2-4 words, white (optional)",
-  "lines":[{"text":"caption for step 0","step":0},{"text":"caption for step 1","step":1}],   (1-6 words each, gold; ONE caption is shown at a time, each replaces the previous one; at most 3 per scene)
-  "holds":[2.2, 4.5],   (seconds each step stays before the next; the LAST step can be long, 4-6 s, while the hero walks / the chart draws)
-  "shapes":[...]}
-Shapes (each may have "step": k = appears when step k starts; "color": "yellow" (gold) | "white" | "gray" | "red" | "green"):
-  figure{x,y,size,pose,path:[[x,y],...],seconds,endPose,label}  pose: stand|walk|run|climb|push|cheer|sad|think|sit   (path = where it moves to, step by step; give 3-5 points so it follows stairs/hills)
-  trend{x,y,w,h,series:[numbers...12-25 points],seconds,rider:{at:index,pose:"sad"|"cheer",color}}  (stock chart drawing itself)
-  ladder{x,y,w,h,rungs} | stairs{x,y,w,h,steps} (x,y = bottom-left, grows up and to the right) | terrain{points:[[x,y],...]} (hill/cliff/valley top edge, filled below)
-  pile{x,y,w,count} (gold coins) | coin{x,y} (drops in) | bar{x,y,w,h,value,label,fill} (grows up from y)
-  counter{x,y,from,to,prefix:"$",suffix,decimals,seconds,size} (live number, auto-fitted) | text{x,y,text,size,italic:false} (auto-fitted)
-  ball{x,x2,y,r,r2,seconds} (snowball rolling and growing = compounding) | ground{y,x1,x2} | line/arrow{x1,y1,x2,y2}
-Any number may be keyframes that glide over the scene, e.g. "x":[20,60] or "h":[10,90].`;
+const SCHEMA = `Write 4-5 scenes. Each scene is one RECIPE (pick the best for the idea) with its numbers:
+ {"recipe":"jar","heading":"$5 a day","captions":["Save $5 every day","Day 365: $1,825"],"from":0,"to":1825,"prefix":"$","startLabel":"Day 1","endLabel":"Day 365","coinLabel":"$5"}
+     -> a big glass jar fills with gold coins while a counter ticks from "from" to "to"; hero stands beside it.
+ {"recipe":"climb","heading":"Ten years later","captions":["Same $5 a day","Climbing..."],"from":0,"to":100000,"prefix":"$","startLabel":"Year 1","endLabel":"Year 10"}
+     -> hero climbs a long staircase while the money counter grows with every step.
+ {"recipe":"compare","heading":"Same salary","captions":["Two people","One saves $5 a day"],"leftLabel":"Him","rightLabel":"You","leftValue":0,"rightValue":1825,"prefix":"$","leftPose":"sad","rightPose":"cheer"}
+     -> two figures side by side, a bar grows next to each with its money counter on top; the hero is always the right one.
+ {"recipe":"chart","heading":"One bad day","captions":["It hurts","...then it recovers"],"series":[3,4,5,6,7,6,3,4,6,8,10,12,15],"startLabel":"Day 1","endLabel":"Year 5"}
+     -> a stock-style line draws itself (red where it falls, gold where it rises) with the hero riding it; series = 10-20 numbers.
+ {"recipe":"leak","heading":"Where it goes","captions":["Money slips away","$4,200 a year on small stuff"],"from":4200,"to":0,"prefix":"$","startLabel":"Payday","endLabel":"Gone"}
+     -> a jar fills the other way: coins DRAIN out of the bottom while the counter falls (hidden spending).
+ {"recipe":"snowball","heading":"Compound interest","captions":["Small at first","Then it rolls by itself"],"from":100,"to":50000,"prefix":"$","startLabel":"Year 1","endLabel":"Year 30"}
+     -> a snowball rolls down a slope and grows bigger and bigger with a counter.
+ {"recipe":"push","heading":"Hard now, easy later","captions":["Pushing up the hill","Then it rolls for you"],"label":"$"}
+     -> hero pushes a heavy crate up a hill, at the top the crate rolls down the other side by itself.
+ {"recipe":"fork","heading":"Two paths","captions":["Spend it all","Invest it"],"leftLabel":"$0","rightLabel":"$250,000"}
+     -> a road splits; the gray path ends in nothing, the gold path rises to a coin pile; the hero chooses the gold one.
+ {"recipe":"streak","heading":"30 days","captions":["Show up daily","Habit = wealth"],"days":30,"prefix":"Day "}
+     -> a calendar grid lights up day after day with a "Day N" counter (consistency).
+ {"recipe":"ladders","heading":"Excuses vs action","captions":["Excuses: short ladder","Action: climbs higher"],"leftLabel":"Excuses","rightLabel":"Action"}
+     -> two ladders, a short gray one and a tall gold one; the hero climbs the gold one to the top.
+ {"recipe":"bars","heading":"It multiplies","captions":["Each year bigger","10x in 20 years"],"values":[1,2,4,8,16],"labels":["Y1","Y5","Y10","Y15","Y20"],"prefix":"$","unit":"k"}
+     -> 3-6 bars grow one after another, each taller (growth/compounding/comparison over time).
+ {"recipe":"race","heading":"Slow beats fast","captions":["He sprints, then quits","You never stop"],"leftLabel":"Him","rightLabel":"You"}
+     -> two runners on two tracks: the gray one sprints then stops, the gold hero keeps steady and wins.
+ {"recipe":"finale","heading":"Start today","captions":["Small steps","Big freedom"],"endValue":"$100,000"}
+     -> hero cheering next to a big coin pile, final big number; use ONLY as the last scene.
+Rules: captions = 1-3 captions of 1-6 words, shown one at a time in order. Numbers must be real/consistent with the research and with the captions. Use a DIFFERENT recipe for every scene (never the same one twice) and choose the metaphor that fits the idea best. The first scene must show the hook (what is at stake) in a picture.`;
+
+// ---- recipe -> board scene ------------------------------------------------------------------
+const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const txt = (x, y, text, step, color = 'white', size = 6) => ({ kind: 'text', x, y, text: String(text).slice(0, 14), size, italic: false, color, step });
+function build(r) {
+  const caps = (Array.isArray(r.captions) ? r.captions : []).map((c) => String(c)).filter(Boolean).slice(0, 3);
+  const lines = caps.map((text, step) => ({ text, step }));
+  const last = Math.max(0, caps.length - 1);
+  const pre = r.prefix ? String(r.prefix).slice(0, 2) : '';
+  const sh = [{ kind: 'ground', y: 150, x1: 0, x2: 100, step: 0 }];
+  let secs = 6;
+  switch (r.recipe) {
+    case 'jar': {
+      secs = 6;
+      sh.push({ kind: 'figure', x: 16, y: 150, size: 16, color: 'yellow', pose: 'stand', step: 0 });
+      sh.push({ kind: 'jar', x: 60, y: 150, w: 50, h: 56, seconds: secs - 1.2, coinLabel: r.coinLabel || '$5', step: Math.min(1, last) });
+      sh.push({ kind: 'counter', x: 55, y: 84, from: num(r.from, 0), to: num(r.to, 1825), prefix: pre, seconds: secs - 1.4, size: 9, color: 'yellow', step: Math.min(1, last) });
+      if (r.startLabel) sh.push(txt(25, 166, r.startLabel, 0, 'gray'));
+      if (r.endLabel) sh.push(txt(75, 166, r.endLabel, Math.min(1, last), 'yellow'));
+      break;
+    }
+    case 'climb': {
+      secs = 7;
+      sh.push({ kind: 'stairs', x: 4, y: 150, w: 92, h: 78, steps: 14, color: 'white', step: 0 });
+      sh.push({ kind: 'figure', x: 8, y: 150, size: 15, color: 'yellow', pose: 'stand', step: 0 });
+      sh.push({ kind: 'figure', x: 8, y: 150, size: 15, color: 'yellow', pose: 'climb', path: [[30, 134], [52, 110], [74, 88], [91, 72]], seconds: secs - 2, endPose: 'cheer', step: Math.min(1, last) });
+      sh.push({ kind: 'counter', x: 36, y: 90, from: num(r.from, 0), to: num(r.to, 100000), prefix: pre, seconds: secs - 2, size: 9, color: 'yellow', step: Math.min(1, last) });
+      if (r.startLabel) sh.push(txt(14, 166, r.startLabel, 0, 'gray'));
+      if (r.endLabel) sh.push(txt(86, 166, r.endLabel, Math.min(1, last), 'yellow'));
+      break;
+    }
+    case 'compare': {
+      secs = 6.5;
+      const lv = num(r.leftValue, 0), rv = num(r.rightValue, 1000), mx = Math.max(lv, rv, 1);
+      sh.push({ kind: 'figure', x: 30, y: 150, size: 16, color: 'gray', pose: r.leftPose || 'sad', label: String(r.leftLabel || 'Him').slice(0, 10), step: 0 });
+      sh.push({ kind: 'figure', x: 72, y: 150, size: 16, color: 'yellow', pose: r.rightPose || 'cheer', label: String(r.rightLabel || 'You').slice(0, 10), step: 0 });
+      sh.push({ kind: 'bar', x: 6, y: 150, w: 10, h: Math.max(2, (lv / mx) * 52), fill: 'gray', step: Math.min(1, last) });
+      sh.push({ kind: 'bar', x: 88, y: 150, w: 10, h: Math.max(2, (rv / mx) * 52), fill: 'yellow', step: Math.min(1, last) });
+      sh.push({ kind: 'counter', x: 22, y: 84, from: 0, to: lv, prefix: pre, seconds: 3, size: 8, color: 'gray', step: Math.min(1, last) });
+      sh.push({ kind: 'counter', x: 74, y: 84, from: 0, to: rv, prefix: pre, seconds: 3, size: 8, color: 'yellow', step: Math.min(1, last) });
+      break;
+    }
+    case 'chart': {
+      secs = 7;
+      const ser = (Array.isArray(r.series) ? r.series : []).map(Number).filter(Number.isFinite);
+      const series = ser.length >= 6 ? ser.slice(0, 24) : [3, 4, 5, 6, 7, 6, 3, 4, 6, 8, 10, 12, 15];
+      sh.splice(0, 1, { kind: 'ground', y: 150, x1: 0, x2: 100, step: 0 });
+      sh.push({ kind: 'trend', x: 4, y: 68, w: 92, h: 72, series, seconds: secs - 1, rider: { at: series.length - 1, pose: 'cheer', color: 'yellow' }, step: 0 });
+      if (r.startLabel) sh.push(txt(18, 166, r.startLabel, 0, 'gray'));
+      if (r.endLabel) sh.push(txt(82, 166, r.endLabel, last, 'yellow'));
+      break;
+    }
+    case 'leak': {
+      secs = 6;
+      sh.push({ kind: 'figure', x: 16, y: 150, size: 16, color: 'yellow', pose: 'sad', step: 0 });
+      sh.push({ kind: 'jar', x: 60, y: 150, w: 50, h: 52, drain: true, seconds: secs - 1.2, step: Math.min(1, last) });
+      sh.push({ kind: 'counter', x: 55, y: 78, from: num(r.from, 4200), to: num(r.to, 0), prefix: pre, seconds: secs - 1.4, size: 9, color: 'red', step: Math.min(1, last) });
+      break;
+    }
+    case 'snowball': {
+      secs = 7;
+      sh.splice(0, 1, { kind: 'terrain', points: [[0, 100], [100, 148]], bottom: 180, id: 'sl', step: 0 });
+      sh.push({ kind: 'ball', x: 6, y: 100, x2: 80, r: 2, r2: 11, seconds: secs - 2, step: Math.min(1, last) });
+      sh.push({ kind: 'figure', x: 8, y: 150, size: 15, color: 'yellow', pose: 'run', path: [[60, 150]], seconds: secs - 2, step: Math.min(1, last) });
+      sh.push({ kind: 'counter', x: 30, y: 80, from: num(r.from, 100), to: num(r.to, 50000), prefix: pre, seconds: secs - 2, size: 9, color: 'yellow', step: Math.min(1, last) });
+      break;
+    }
+    case 'push': {
+      secs = 8;
+      sh.splice(0, 1, { kind: 'terrain', points: [[0, 140], [45, 90], [100, 140]], bottom: 180, id: 'hl', step: 0 });
+      sh.push({ kind: 'crate', x: 24, y: 114, w: 14, path: [[42, 92]], seconds: 3, label: String(r.label || '$'), step: 0 });
+      sh.push({ kind: 'crate', x: 42, y: 92, w: 14, path: [[75, 122], [92, 138]], seconds: 3, label: String(r.label || '$'), step: Math.min(1, last) });
+      sh.push({ kind: 'figure', x: 14, y: 124, size: 15, color: 'yellow', pose: 'push', path: [[30, 104]], seconds: 3, endPose: 'cheer', step: 0 });
+      break;
+    }
+    case 'fork': {
+      secs = 7;
+      sh.push({ kind: 'line', x1: 50, y1: 150, x2: 50, y2: 120, color: 'white', step: 0 });
+      sh.push({ kind: 'line', x1: 50, y1: 120, x2: 18, y2: 100, color: 'gray', step: 0 });
+      sh.push({ kind: 'line', x1: 50, y1: 120, x2: 82, y2: 84, color: 'yellow', step: 0 });
+      sh.push(txt(18, 90, r.leftLabel || '$0', 0, 'gray', 7));
+      sh.push({ kind: 'pile', x: 82, y: 84, w: 10, count: 10, step: Math.min(1, last) });
+      sh.push(txt(80, 66, r.rightLabel || '$250,000', Math.min(1, last), 'yellow', 7));
+      sh.push({ kind: 'figure', x: 50, y: 150, size: 14, color: 'yellow', pose: 'walk', path: [[50, 120], [82, 84]], seconds: 4, endPose: 'cheer', step: Math.min(1, last) });
+      break;
+    }
+    case 'streak': {
+      secs = 7;
+      sh.push({ kind: 'grid', x: 8, y: 80, w: 84, h: 56, cols: 10, rows: 3, seconds: secs - 2, step: 0 });
+      sh.push({ kind: 'counter', x: 50, y: 150, from: 1, to: num(r.days, 30), prefix: r.prefix || 'Day ', seconds: secs - 2, size: 9, color: 'yellow', step: 0 });
+      break;
+    }
+    case 'ladders': {
+      secs = 7;
+      sh.push({ kind: 'ladder', x: 14, y: 150, w: 16, h: 40, rungs: 6, color: 'gray', step: 0 });
+      sh.push({ kind: 'ladder', x: 64, y: 150, w: 16, h: 82, rungs: 12, color: 'yellow', step: 0 });
+      sh.push(txt(22, 166, r.leftLabel || 'Excuses', 0, 'gray', 5));
+      sh.push(txt(72, 166, r.rightLabel || 'Action', 0, 'yellow', 5));
+      sh.push({ kind: 'figure', x: 50, y: 150, size: 14, color: 'yellow', pose: 'climb', path: [[72, 148], [72, 110], [72, 72]], seconds: 4.5, endPose: 'cheer', step: Math.min(1, last) });
+      break;
+    }
+    case 'bars': {
+      secs = 7;
+      const vals = (Array.isArray(r.values) ? r.values : [1, 2, 4, 8, 16]).map(Number).filter(Number.isFinite).slice(0, 6);
+      const mx = Math.max(...vals, 1); const m = vals.length; const bw = 84 / m - 3;
+      vals.forEach((v, i) => sh.push({ kind: 'bar', id: `b${i}`, x: 8 + i * (84 / m), y: 150, w: bw, h: Math.max(3, (v / mx) * 80), fill: i === m - 1 ? 'yellow' : 'white', value: `${pre}${v}${r.unit || ''}`, label: Array.isArray(r.labels) ? String(r.labels[i] || '') : '', seconds: 1.2, step: Math.min(1, last) }));
+      break;
+    }
+    case 'race': {
+      secs = 8;
+      sh.push({ kind: 'ground', y: 112, x1: 0, x2: 100, color: 'gray', step: 0 });
+      sh.push({ kind: 'figure', x: 8, y: 112, size: 13, color: 'gray', pose: 'run', path: [[50, 112], [52, 112]], seconds: 2.5, endPose: 'sad', label: r.leftLabel || 'Him', step: 0 });
+      sh.push({ kind: 'figure', x: 8, y: 150, size: 13, color: 'yellow', pose: 'walk', path: [[88, 150]], seconds: 5.5, endPose: 'cheer', label: r.rightLabel || 'You', step: 0 });
+      break;
+    }
+    default: { // finale
+      secs = 6;
+      sh.push({ kind: 'figure', x: 28, y: 150, size: 19, color: 'yellow', pose: 'cheer', step: 0 });
+      sh.push({ kind: 'pile', x: 72, y: 150, w: 22, count: 16, step: 0 });
+      if (r.endValue) sh.push({ kind: 'text', x: 50, y: 84, text: String(r.endValue).slice(0, 10), size: 12, italic: false, color: 'yellow', step: Math.min(1, last) });
+    }
+  }
+  return { type: 'board', full: true, heading: String(r.heading || '').slice(0, 30), lines, shapes: sh, minSeconds: secs + (last >= 1 && r.recipe !== 'chart' && r.recipe !== 'finale' ? 3 : 0) };
+}
 
 const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
   const p = spawn(cmd, args, { stdio: 'inherit', shell: process.platform === 'win32', ...opts });
@@ -65,13 +186,15 @@ const readJson = async (f, d) => { try { return JSON.parse(await readFile(f, 'ut
 function validate(v) {
   const errors = [];
   const scenes = Array.isArray(v?.scenes) ? v.scenes : [];
+  if (scenes.every((x) => x && x.recipe)) { v.scenes = scenes.map(build); }
+  scenes.splice(0, scenes.length, ...v.scenes);
   if (scenes.length < 3 || scenes.length > 6) errors.push(`need 4-5 scenes, got ${scenes.length}`);
   let total = 0;
   scenes.forEach((sc, i) => {
     sc.type = 'board'; sc.full = true;
     sc.shapes = (Array.isArray(sc.shapes) ? sc.shapes : []).filter((x) => x && typeof x === 'object' && KINDS.includes(x.kind));
     sc.lines = (Array.isArray(sc.lines) ? sc.lines : []).filter((x) => x && typeof x.text === 'string' && x.text.trim());
-    if (!sc.shapes.length) errors.push(`scene ${i}: needs shapes (figure, trend, ladder...)`);
+    if (!sc.lines.length) errors.push(`scene ${i}: needs 1-3 captions`);
     for (const l of sc.lines) if (l.text.split(/\s+/).length > 9) errors.push(`scene ${i}: caption "${l.text}" is too long (max 7 words)`);
     const steps = 1 + Math.max(0, ...[...sc.shapes, ...sc.lines].map((x) => Number(x.step) || 0));
     // how long each step stays: the model's "holds", else reading time of that step's caption
@@ -82,7 +205,7 @@ function validate(v) {
       const h = Number(Array.isArray(sc.holds) ? sc.holds[k] : NaN);
       t += Number.isFinite(h) ? Math.min(4.5, Math.max(1.4, h)) : Math.min(4, 1.6 + words * 0.32);
     }
-    sc.seconds = Number((t + 0.5).toFixed(2));
+    sc.seconds = Number(Math.max(t + 0.5, sc.minSeconds || 0).toFixed(2));
     total += sc.seconds;
   });
   if (total < 15 || total > 58) errors.push(`video must be 20-50 seconds long, got ${Math.round(total)} s - change the number of steps/holds`);
@@ -111,7 +234,29 @@ Find 3-5 striking, TRUE facts, numbers or a short real story (with the year/sour
   } catch (e) { console.warn(`   [research] skipped: ${e.message.slice(0, 120)}`); }
   if (research) console.log(`   -> research: ${research.slice(0, 200).replace(/\s+/g, ' ')}...`);
 
+  console.log('[2/5] designing a unique animation for every scene (free-form)...');
+  let free = null;
+  if (process.env.FIN_TEMPLATES !== '1') {
+    try {
+      const story = await authorStory({ topic, research, brief: process.env.VIDEO_BRIEF, feedback: process.env.FEEDBACK });
+      const sc = (story.scenes || []).filter((x) => x && x.picture && Array.isArray(x.captions));
+      if (sc.length >= 3 && sc.length <= 6) {
+        story.topic = topic; story.scenes = sc;
+        const codes = [];
+        for (let i = 0; i < sc.length; i++) {
+          sc[i].seconds = Math.min(10, Math.max(4, Number(sc[i].seconds) || 6));
+          const code = await writeSceneCode(sc[i], story, i);
+          if (!code) throw new Error(`scene ${i + 1} code failed the tests`);
+          codes.push(code); console.log(`   scene ${i + 1}/${sc.length}: ${sc[i].heading} OK`);
+        }
+        free = { story, codes };
+      } else console.warn(`   [free-form] storyboard had ${sc.length} usable scenes, using recipes`);
+    } catch (e) { console.warn(`   [free-form] failed (${String(e.message).slice(0, 160)}), using recipes`); }
+  }
+
   console.log('[2/5] writing the short...');
+  let v; let scenes;
+  if (free) { v = free.story; scenes = v.scenes; } else {
   let v; let errors = ['not generated']; let fix = '';
   for (let a = 0; a < 3 && errors.length; a++) {
     v = await completeJSON(`Create a 20-45 second MOTIVATIONAL YouTube Short for "Finance Secrets": "${topic}".
@@ -131,7 +276,9 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     if (errors.length) { console.warn(`   [check] attempt ${a + 1}: ${errors.slice(0, 5).join(' | ')}`); fix = `FIX THESE PROBLEMS FROM YOUR LAST TRY: ${errors.join('; ')}`; }
   }
   if (errors.length) throw new Error(`short failed checks: ${errors.slice(0, 3).join(' | ')}`);
-  const scenes = v.scenes;
+  scenes = v.scenes;
+
+  }
 
   const work = await mkdtemp(path.join(tmpdir(), 'fin-'));
   try {
@@ -150,10 +297,14 @@ Return JSON: {"seoTitle":"YouTube title <= 70 chars, curiosity, ends with #short
     console.log(`   -> ${voiceUsed}, ${total.toFixed(1)} s`);
     console.log('[4/5] animating (Remotion)...');
     const props = path.join(work, 'fin-props.json');
-    await writeFile(props, JSON.stringify({ subject: 'Finance', grade: 0, title: topic, scenes }));
+    let comp = 'LessonShort';
+    if (free) {
+      await installScenes(REMOTION_DIR, free.codes); comp = 'GenShort';
+      await writeFile(props, JSON.stringify({ items: scenes.map((x, i) => ({ seconds: x.seconds, heading: x.heading, captions: x.captions, index: i })) }));
+    } else await writeFile(props, JSON.stringify({ subject: 'Finance', grade: 0, title: topic, scenes }));
     const silent = path.join(work, 'fin-silent.mp4');
     const q = (x) => (process.platform === 'win32' ? `"${x}"` : x);
-    await run('npx', ['remotion', 'render', 'src/index.jsx', 'LessonShort', q(silent), `--props=${q(props)}`,
+    await run('npx', ['remotion', 'render', 'src/index.jsx', comp, q(silent), `--props=${q(props)}`,
       `--concurrency=${process.env.REMOTION_CONCURRENCY || 2}`, '--log=error'], { cwd: REMOTION_DIR });
     const final = path.join(work, 'fin-final.mp4');
     await ffmpeg(['-i', silent, '-i', voice, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', final]);
