@@ -118,7 +118,8 @@ function validate(lesson, minScenes = 12) {
       const shapes = Array.isArray(s.shapes) ? s.shapes : [];
       if (!shapes.length || shapes.length > 18) errors.push(`${at}: board needs 1-18 shapes`);
       const ids = new Set(shapes.map((x) => x.id));
-      const KINDS = ['circle', 'sector', 'segment', 'arc', 'polygon', 'rect', 'line', 'arrow', 'rightangle', 'graph', 'text', 'point', 'atom'];
+      const KINDS = ['circle', 'sector', 'segment', 'arc', 'polygon', 'rect', 'line', 'arrow', 'rightangle', 'graph', 'text', 'point', 'atom',
+        'figure', 'stairs', 'ladder', 'bar', 'coin', 'ball', 'ground', 'platform'];
       shapes.forEach((x) => { if (!KINDS.includes(x.kind)) errors.push(`${at}: unknown shape kind ${x.kind}`); });
       (s.lines || []).forEach((l, li) => {
         for (const m of String(l.text || '').matchAll(/\[([\w-]+)\]/g)) if (!ids.has(m[1])) errors.push(`${at}: line ${li} uses [${m[1]}] but no shape has that id`);
@@ -183,6 +184,13 @@ const SCHEMA = `Scene types (use the fields exactly; every scene ALSO has "narra
       polygon{points:[[x,y],...]} | rect{x,y,w,h} | line{x1,y1,x2,y2,dashed} | arrow{x1,y1,x2,y2} (forces, velocity, vectors)
       rightangle{x,y,size,rot} | point{x,y} | text{x,y,text,size} (labels like "8", "O", "F=10 N")
       graph{x,y,w,h,fn:"2*x+1",xmin,xmax,ymin,ymax} (draws y=f(x) in that box) | atom{x,y,el:"O"}
+    STICK-FIGURE WORLD (glowing white figures on black - use it for real-life stories, word problems, motion, forces, growth):
+      figure{x,y,pose,path:[[x,y],...],seconds,endPose,label,size} - (x,y) = FEET; pose: stand|walk|run|climb|push|cheer|sad|think|sit.
+        With "path" the figure walks/runs/climbs along those points for "seconds", then takes "endPose". size = height (default 16).
+      ground{y} (floor line) | stairs{x,y,w,h,steps} (bottom-left at x,y) | ladder{x,y,w,h,rungs} | platform{x,y,w,h,fill}
+      bar{x,y,w,h,value,label,fill} (grows up from y; value written on top) | coin{x,y} (drops in) | ball{x,x2,y,r,r2,seconds} (rolls from x to x2 and grows)
+      Examples: physics speed = figure running along a path with "v = 5 m/s"; force = figure "push" + arrow; math word problem = figures
+      buying/sharing things; growth = bars. Put the ground at y=85 and keep figures on it (feet y = ground y).
     Optional on every shape: "color" and "fill" (white, yellow, orange, teal, green, blue, purple, red, pink, gray), "step" (when it appears, 0,1,2...),
       "until" (step when it disappears), "move":{"dx":30,"dy":0,"delay":1,"seconds":2} (slides it: moving car/ball in physics).
     lines = equations written under/next to the drawing, appearing at their "step". Inside "text", [id] puts a SMALL COPY OF THAT SHAPE
@@ -256,6 +264,7 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
 const lessonRules = (grade) => `- Bütün mətn ədəbi Azərbaycan dilində, sadə və aydın, şagirdə "sən" deyə müraciət. ${grade}-ci sinif səviyyəsi.
 - HƏR səhnənin "narration" sahəsi MÜTLƏQ olsun: 30-70 söz, müəllimin dediyi tam cümlələr (hook 12-25 söz). Narration ekrandakını izah etsin, "niyə belə edirik" desin, gündəlik həyatdan misal gətirsin.
 - Rəqəmlərdə SƏHV OLMAMALIDIR. Kiçik, rahat rəqəmlər seç. Ekran mətni qısa olsun (sətirdə 8 sözə qədər).
+- Gündəlik həyat misallarını, məsələ şərtlərini, hərəkəti və qüvvəni ÇÖP ADAM fiqurları ilə (figure, ground, stairs, bar, coin, ball) canlandır.
 - Dərslikdən mətn köçürmə, öz izahını və öz nümunələrini yaz.
 ${SUBJECT === 'Kimya' ? '- Kimya: reaksiyaları "reaction" ilə (atomlar ayrılıb yenidən birləşir), molekulları "board" daxilində atom fiqurları ilə göstər.' : ''}
 ${SUBJECT === 'Fizika' ? '- Fizika: hərəkəti "move" ilə (cisim sürüşsün), qüvvələri "arrow" ilə, asılılıqları "graph" ilə göstər.' : ''}
@@ -271,6 +280,7 @@ async function writeLesson(topic, grade, prev) {
 ${process.env.FEEDBACK ? `Sahibin əvvəlki versiya haqqında qeydi (mütləq tətbiq et): ${process.env.FEEDBACK}\\n` : ''}Plan qaydaları:
 - 16-20 səhnə. 1-ci səhnə HOOK (type "board": təəccüblü sual/məsələ şəkillə, "Salam" yox). 2-ci səhnə "title". Sonuncu "summary".
 - Ardıcıllıq: hook -> title -> anlayış (şəkillə) -> qayda/düstur -> 3-4 həll olunmuş nümunə (asandan çətinə, hər biri "board") -> tipik səhv -> "Özün yoxla" sualı və həlli -> summary. Hook-dakı sualın cavabını dərsin içində ver.
+- Ən azı 2 səhnə gündəlik həyatdan kiçik hekayə olsun: çöp adam fiqurları ilə "board" (adam qaçır, alır, bölür, itələyir, pilləkən qalxır).
 - Səhnələrin ən azı 60%-i animasiya: board, reaction (yalnız kimya), factor, gcdlcm, fraction, numberline, chart, molar (yalnız kimya). "explain" ən çox 3 dəfə, ardıcıl iki "explain" olmasın.
 Mövcud tiplər: ${TYPES.join(', ')}
 Return JSON: {"title":"dərsin başlığı","seoTitle":"YouTube başlığı (<= 90 simvol, axtarışa uyğun: '${grade}-ci sinif ${SUBJECT.toLowerCase()}: ...')","description":"2-3 cümləlik YouTube təsviri","plan":[{"type":"board","idea":"bu səhnədə nə göstərilir və deyilir (1-2 cümlə)"}, ...]}`,
@@ -328,7 +338,7 @@ async function writeShort(lesson, topic, grade) {
 Dərs: ${SUBJECT}, ${grade}-ci sinif, "${topic}".
 Dərsin səhnələri: ${JSON.stringify(lesson.scenes.map(({ seconds, ...x }) => x)).slice(0, 9000)}
 Tələblər: 5-7 səhnə, ümumi danışıq 110-140 söz. ÜSLUB: 3Blue1Brown kimi - qara lövhə, hərəkət edən fiqurlar və rəqəmlər, demək olar ki, mətn yox.
-Səhnələrin ən azı 70%-i "board" (Kimyada "reaction" da) olsun; hər board-da 4-7 addım, fiqurlar addım-addım çəkilsin, bərabərliklər fiqur simvolları ilə yazılsın.
+Səhnələrin ən azı 70%-i "board" (Kimyada "reaction" da) olsun, ən azı biri çöp adam (figure) səhnəsi olsun; hər board-da 4-7 addım, fiqurlar addım-addım çəkilsin, bərabərliklər fiqur simvolları ilə yazılsın.
 1-ci səhnə ilk 2 saniyədə tutan hook: board üzərində sual ("[seg] = ?" kimi) + qısa (8-15 söz) təəccüblü sual, salamsız.
 Dərsin ən maraqlı 1 məsələsini vizual həll et. Son səhnə (summary, 1-2 qısa sətir): "Tam dərs kanalımızda" çağırışı.
 Rəqəmlər SƏHVSİZ olsun, hər hesablamanı checks-də yaz.
