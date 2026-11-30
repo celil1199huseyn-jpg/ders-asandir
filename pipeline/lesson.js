@@ -270,6 +270,7 @@ function run(cmd, args, opts = {}) {
 export let voiceUsed = '';
 export let animUsed = '';
 async function renderScenes(scenes, composition, work, tag, title, grade) {
+  scenes = scenes.filter((scene) => scene.type !== 'title');
   for (const sc of scenes) normalizeSay(sc);
   // 1) one audio clip per SENTENCE
   const sentences = []; // {scene, k, text}
@@ -296,7 +297,7 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
   const parts = [];
   for (const [i, sc] of scenes.entries()) {
     const mine = sentences.map((x, j) => ({ ...x, j })).filter((x) => x.scene === i);
-    const beats = []; const subtitles = []; let t = 0.25; // a quarter second before the first word: the picture appears first
+    const beats = []; let t = 0.25; // a quarter second before the first word: the picture appears first
     const pieces = [];
     for (const [n, x] of mine.entries()) {
       beats.push(Number(t.toFixed(3)));
@@ -304,7 +305,6 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
       const piece = path.join(work, `${tag}-p${x.j}.wav`);
       await ffmpeg(['-i', clips[x.j], '-af', `adelay=${n === 0 ? 250 : 0}|${n === 0 ? 250 : 0},apad=pad_dur=${gap}`, '-ar', '24000', '-ac', '1', piece]);
       const spokenSeconds = await probeDuration(clips[x.j]);
-      subtitles.push({ text: x.text, start: beats[n], end: Number((beats[n] + spokenSeconds).toFixed(3)) });
       t += spokenSeconds + gap;
       pieces.push(piece);
     }
@@ -313,7 +313,6 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
     const wav = path.join(work, `${tag}-vo-${i}.wav`);
     await ffmpeg(['-f', 'concat', '-safe', '0', '-i', lst, '-ar', '24000', '-ac', '1', wav]);
     sc.beats = beats;
-    sc.subtitles = subtitles;
     sc.seconds = await probeDuration(wav);
     parts.push(wav);
   }
@@ -397,7 +396,7 @@ async function renderScenes(scenes, composition, work, tag, title, grade) {
   const media = await probeMedia(final);
   const video = media.streams?.find((stream) => stream.codec_type === 'video');
   const audio = media.streams?.find((stream) => stream.codec_type === 'audio');
-  const expected = composition === 'LessonShort' ? { width: 1080, height: 1920, fps: 30 } : { width: 1920, height: 1080, fps: 24 };
+  const expected = composition === 'LessonShort' ? { width: 1080, height: 1920, fps: 60 } : { width: 1920, height: 1080, fps: 60 };
   if (!String(media.format?.format_name || '').split(',').includes('mp4')) throw new Error('Technical quality gate: output container is not MP4.');
   if (!video || video.width !== expected.width || video.height !== expected.height) throw new Error(`Technical quality gate: expected ${expected.width}x${expected.height}, got ${video?.width}x${video?.height}.`);
   if (!audio) throw new Error('Technical quality gate: rendered video has no audio stream.');

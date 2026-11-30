@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Dərs Asandır: Azərbaycanca animasiyalı riyaziyyat, fizika, kimya dərsləri (Remotion + GitHub Actions)",
   "scripts": {
-    "lesson": "node pipeline/lesson.js"
+    "lesson": "node pipeline/lesson.js",
+    "test": "node --test pipeline/test/*.test.js"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",

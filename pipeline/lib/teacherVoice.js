@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ffmpeg, FFMPEG, probeDuration } from './ffmpeg.js';
+import { fetchGemini, geminiConfigured, geminiKeysExhausted } from './gemini-keys.js';
 
 const MODELS = (process.env.LESSON_TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts')
   .split(',').map((s) => s.trim()).filter(Boolean);
@@ -19,9 +20,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function request(model, text, newShape) {
   const part = newShape ? { text, speech_metadata: { style: STYLE } } : { text: `${STYLE}\nRead this Azerbaijani text exactly, with a clear pause where it says long pause:\n${text}` };
   const speechConfig = newShape ? { voiceConfig: { voice: VOICE } } : { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } };
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const res = await fetchGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [part] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } }),
     signal: AbortSignal.timeout(300_000)
   });
@@ -45,7 +46,7 @@ async function speak(text) {
       for (let attempt = 0; attempt < 2; attempt++) {
         try { return { ...(await request(model, text, newShape)), model }; } catch (e) {
           last = e;
-          if (e.status === 404 || (e.status === 400 && !newShape)) { if (e.status === 404) dead.add(model); break; }
+          if (e.status === 404 || (e.status === 400 && !newShape) || geminiKeysExhausted()) { if (e.status === 404 || geminiKeysExhausted()) dead.add(model); break; }
           if (e.status === 400) break; // try the other request shape
           if (e.status === 429) { await sleep(25_000 * (attempt + 1)); continue; }
           await sleep(4000);
@@ -79,7 +80,7 @@ function silences(wav) {
 // Several sentences are spoken in one request with a long pause between them; the cut points are the
 // pauses closest to where each sentence SHOULD end (by its share of the characters) - not just the longest.
 export async function teacherVoice(texts, work, tag) {
-  if (!process.env.GEMINI_API_KEY || process.env.LESSON_TTS === 'edge') throw new Error('gemini voice disabled');
+  if (!geminiConfigured() || process.env.LESSON_TTS === 'edge') throw new Error('gemini voice disabled');
   const groups = [];
   let cur = []; let words = 0;
   for (const [i, t] of texts.entries()) {

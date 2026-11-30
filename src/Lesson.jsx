@@ -53,30 +53,13 @@ const Frame = ({ subject, children, heading }) => {
   return (
   <AbsoluteFill style={{ background: C.bg, fontFamily: FONT, color: C.text, padding: vertical ? '120px 70px' : '60px 90px', justifyContent: vertical ? 'center' : 'flex-start' }}>
     <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 10, background: SUBJECT_COLOR[subject] || C.blue }} />
-    {heading ? <Appear><div style={{ fontSize: 50, fontWeight: 800, marginBottom: 30, color: C.accent }}>{heading}</div></Appear> : null}
     {children}
   </AbsoluteFill>
   );
 };
 
-// Sentence-level captions use the exact synthesized clip durations saved by
-// pipeline/lesson.js, so the text follows the teacher's actual delivery.
-const Captions = ({ s }) => {
-  const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
-  const active = (s.subtitles || []).find((c) => frame / fps >= c.start && frame / fps < c.end);
-  if (!active) return null;
-  const vertical = height > width;
-  return (
-    <div style={{ position: 'absolute', left: vertical ? '7%' : '8%', right: vertical ? '18%' : '8%',
-      bottom: vertical ? height * 0.22 : height * 0.065, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-      <div style={{ maxWidth: '100%', padding: vertical ? '16px 22px' : '14px 22px', borderRadius: 14,
-        borderLeft: '5px solid #ffc83d', background: 'rgba(5, 11, 20, 0.86)', color: '#fff',
-        fontFamily: FONT, fontSize: vertical ? 38 : 34, fontWeight: 700, lineHeight: 1.24,
-        textAlign: 'center', textShadow: '0 2px 8px #000', overflowWrap: 'anywhere' }}>{active.text}</div>
-    </div>
-  );
-};
+// Spoken-word subtitles are disabled; essential formulas and diagram labels remain part of the lesson visuals.
+const Captions = () => null;
 
 // ---------- scenes ----------
 const Title = ({ s, subject, grade }) => {
@@ -349,7 +332,6 @@ const Code = ({ s, frames, subject }) => {
           {Comp ? <Comp t={t} K={K} beats={beats} T={frames / fps} W={vertical ? 100 : 178} H={vertical ? 178 : 100} /> : fallback}
         </CodeSceneBoundary>
       </svg>
-      {s.heading ? <div style={{ position: 'absolute', top: vertical ? 170 : 26, left: 40, right: 40, textAlign: 'center', fontSize: vertical ? 52 : 40, fontWeight: 800, color: '#ffc83d', textShadow: '0 0 16px rgba(255,200,61,0.4)', opacity: Math.min(1, t / 0.3) }}>{s.heading}</div> : null}
     </AbsoluteFill>
   );
 };

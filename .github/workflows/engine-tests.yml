@@ -1,0 +1,68 @@
+name: Silent finance and animation engine tests
+
+on:
+  push:
+    branches: [autopilot/professional-upgrade-test]
+  workflow_dispatch:
+    inputs:
+      test_set:
+        description: Which no-publication render to create
+        type: choice
+        options: [both, finance, lesson]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install free render dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libcairo2-dev libpango1.0-dev pkg-config python3-dev fonts-noto-core fonts-dejavu-core
+          python -m pip install --upgrade pip
+          python -m pip install 'manim==0.19.0'
+      - name: Install existing Remotion pipeline
+        run: npm install --no-audit --no-fund
+      - name: Install Motion Canvas renderer
+        run: npm install --prefix motion --no-audit --no-fund
+      - name: Ensure headless Chromium
+        run: |
+          npx remotion browser ensure
+          npm --prefix motion exec -- playwright install --with-deps chromium
+      - name: Render silent wordless Finance preview
+        if: github.event_name == 'push' || inputs.test_set == 'finance' || inputs.test_set == 'both'
+        env:
+          FIN_OFFLINE: '1'
+          FIN_SILENT: '1'
+          FIN_ENGINE: 'motion-canvas'
+          FIN_TOPIC: 'How a small emergency reserve can soften a surprise expense'
+          REMOTION_DIR: ${{ github.workspace }}
+          REMOTION_CONCURRENCY: '4'
+          LESSON_OUT_DIR: out/lessons
+          FIN_HISTORY: out/finance-history-test.json
+        run: node pipeline/finance.js
+      - name: Render Manim and Motion Canvas lesson visual
+        if: github.event_name == 'push' || inputs.test_set == 'lesson' || inputs.test_set == 'both'
+        env:
+          PYTHON: python
+          LESSON_OUT_DIR: out/lessons
+        run: node pipeline/engine-tests.js
+      - name: Save test renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopilot-wordless-engine-tests-${{ github.run_id }}
+          path: out/lessons/
+          if-no-files-found: error
+          retention-days: 7

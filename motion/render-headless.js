@@ -1,0 +1,59 @@
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { readdir, mkdir, stat, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const output = path.join(root, 'output');
+await rm(output, { recursive: true, force: true });
+await mkdir(output, { recursive: true });
+const server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), '--config', 'vite.config.ts'], {
+  cwd: root,
+  stdio: 'inherit',
+  env: { ...process.env, VITE_MOTION_STORY: process.env.MOTION_CANVAS_STORY || 'decimal' },
+});
+let browser;
+try {
+  let ready = false;
+  for (let i = 0; i < 90; i++) {
+    try { const r = await fetch('http://127.0.0.1:9000'); if (r.ok) { ready = true; break; } } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  if (!ready) throw new Error('Motion Canvas Vite server did not start');
+  browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on('pageerror', (e) => console.error(`[motion-page] ${e.message}`));
+  await page.goto('http://127.0.0.1:9000/', { waitUntil: 'networkidle', timeout: 120000 });
+  await page.screenshot({ path: path.join(root, 'editor-start.png') });
+  const width = Number(process.env.MOTION_WIDTH) || 1920;
+  const height = Number(process.env.MOTION_HEIGHT) || 1080;
+  const selects = page.locator('select');
+  await selects.nth(0).selectOption('1'); // preview: 60 FPS
+  await selects.nth(2).selectOption('1'); // render: 60 FPS (native frames, no interpolation)
+  await selects.nth(5).selectOption('1'); // Motion Canvas FFmpeg video exporter
+  const dimensions = page.locator('input[type="number"]');
+  await dimensions.nth(2).fill(String(width));
+  await dimensions.nth(3).fill(String(height));
+  await page.waitForTimeout(1500);
+  console.log(`Motion Canvas configured: ${width}x${height} at native 60 FPS`);
+  const render = page.getByText('RENDER', { exact: true }).first();
+  await render.waitFor({ state: 'visible', timeout: 60000 });
+  await render.click();
+  const deadline = Date.now() + 420000;
+  let mp4;
+  while (Date.now() < deadline) {
+    const files = await readdir(output, { recursive: true });
+    mp4 = files.find((file) => String(file).toLowerCase().endsWith('.mp4'));
+    if (mp4) {
+      const candidate = path.join(output, mp4);
+      if ((await stat(candidate)).size > 100000) { mp4 = candidate; break; }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  if (!mp4) throw new Error('Motion Canvas exporter did not produce an MP4 within 7 minutes');
+  console.log(`MOTION_CANVAS_OUTPUT=${mp4}`);
+} finally {
+  await browser?.close().catch(() => {});
+  server.kill('SIGTERM');
+}

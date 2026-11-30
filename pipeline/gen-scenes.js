@@ -8,15 +8,15 @@ import { completeJSON } from './lib/llm.js';
 import { geminiRaw } from './lib/gemini.js';
 import * as M from '../src/kitmath.js';
 
-const KIT_DOC = `The scene is a React component in an SVG with viewBox 0 0 100 178 (x 0..100 left->right, y 0..178 top->bottom = the whole vertical phone screen; the TOP 0-58 is reserved for the heading + caption, keep it empty). Ground is around y 150.
+const KIT_DOC = `The scene is a React component in an SVG with viewBox 0 0 100 178 (x 0..100 left->right, y 0..178 top->bottom = the whole vertical phone screen). Ground is around y 150.
 It receives {t, K}: t = seconds since the scene started (it is called every frame - make EVERYTHING a function of t), K = the drawing kit:
   K.Figure({x,y,size,pose,t,color,dir})  stick figure, (x,y)=FEET, size 12-20 (auto-enlarged: 16 = about a third of the screen), pose stand|walk|run|climb|push|cheer|sad|think|sit, color 'gold'|'white'|'gray'|'red'|hex
-  K.Coin({x,y,r,label,opacity})  gold coin (label like "$5")      K.Txt({x,y,size,color,opacity},children)  big glowing text that always fits (size 6-12)
+  K.Coin({x,y,r,opacity})  gold coin with no printed label. Never draw text.
   K.Line({x1,y1,x2,y2,color,w,p})  line drawn p (0..1) of the way     K.glow(color)  CSS filter string for style={{filter:K.glow('#ffc83d')}}
   K.prog(t,a,b) -> 0..1 progress between seconds a and b      K.ease(p) / K.easeOut(p) smooth curves      K.lerp(a,b,p)
-  K.pathAt([[x,y],...],p) -> [x,y] along a polyline          K.fmt(n,'$') -> "$1,825"       K.wave(t,speed,amp) -> sin motion
+  K.pathAt([[x,y],...],p) -> [x,y] along a polyline          K.wave(t,speed,amp) -> sin motion
   K.COLORS = {gold:'#ffc83d', white, gray, red, green, blue}
-You may also use any plain SVG: <rect>, <circle>, <path>, <polygon>, <line>, <text>, <g transform>, <defs><linearGradient>. Use strokeWidth 0.5-1, glow with style={{filter:K.glow(color)}}.`;
+Use plain SVG: <rect>, <circle>, <path>, <polygon>, <line>, <g transform>, <defs><linearGradient>. Never use SVG <text> or readable marks. Use strokeWidth 0.5-1, glow with style={{filter:K.glow(color)}}.`;
 
 const EXAMPLE = `export default function Scene({ t, K }) {
   // idea: a coin drops into a jar every second and the savings counter grows
@@ -27,21 +27,20 @@ const EXAMPLE = `export default function Scene({ t, K }) {
     <line x1="0" y1="150" x2="100" y2="150" stroke="#f2f4f8" strokeWidth="0.6" style={{filter:K.glow('#f2f4f8')}} />
     <rect x="30" y={148 - level} width="40" height={level} fill="#ffc83d" opacity="0.9" />
     <path d="M30 100 V148 Q30 150 33 150 H67 Q70 150 70 148 V100" fill="none" stroke="#fff" strokeWidth="0.7" style={{filter:K.glow('#fff')}} />
-    {n < 5 ? <K.Coin x={50} y={70 + K.ease(fall) * (78 - level - 70 + 70 - 70) } r={4.5} label="$5" /> : null}
+    {n < 5 ? <K.Coin x={50} y={70 + K.ease(fall) * (78 - level - 70 + 70 - 70) } r={4.5} /> : null}
     <K.Figure x={14} y={150} size={16} pose={n < 5 ? 'stand' : 'cheer'} t={t} />
-    <K.Txt x={50} y={88} size={10} color="gold">{K.fmt(n * 365 / 5 * 5, '$')}</K.Txt>
   </g>);
 }`;
 
 export async function authorStory({ topic, research, brief, feedback }) {
   return completeJSON(`You are the creative director of "Finance Secrets", an English YouTube Shorts channel. Topic: "${topic}".
 ${research ? `Real facts to use (do not invent other numbers):\n${research}\n` : ''}${brief ? `Owner's notes: ${brief}\n` : ''}${feedback ? `Owner's feedback on the last version (MUST apply): ${feedback}\n` : ''}
-Design a 25-40 second motivational video with one natural American-English narration line for every scene. Keep the moving pictures + short captions understandable with the sound off.
+Design a 25-40 second motivational video with one natural American-English narration line for every scene. It must be understandable with sound off to a viewer who cannot read, using animation alone.
 Plan 4-5 scenes that tell ONE story with ONE recurring gold stick-figure hero: hook (what is at stake) -> struggle / the smart habit shown as movement -> the result -> a memorable line.
 Every scene gets its OWN unique visual metaphor for exactly this idea (invent it; do not fall back on the usual jar/stairs unless it truly fits). One cause-and-effect action per scene; the objects are big and fill the screen.
 For each scene write "picture": a precise description of what is on screen and EXACTLY what moves when (with seconds), so a programmer can animate it.
-Return JSON: {"seoTitle":"<=70 chars, curiosity, ends with #shorts","description":"2 sentences + 3 hashtags","tags":["..."],
- "scenes":[{"heading":"2-4 words, concrete","seconds":6,"narration":"Natural spoken English, 8-20 words; no unsupported fact or number","picture":"...","captions":[{"text":"1-6 words","from":0.3,"to":3},{"text":"...","from":3,"to":5.8}]}]}`,
+Do not create headings/captions fields. Return JSON: {"seoTitle":"<=70 chars, curiosity, ends with #shorts","description":"2 sentences + 3 hashtags","tags":["..."],
+ "scenes":[{"seconds":6,"narration":"Natural spoken English, 8-12 words; no unsupported fact or number","picture":"..."}]}`,
   { maxTokens: 5000, temperature: 0.9, mock: () => ({ scenes: [] }) });
 }
 
@@ -73,11 +72,10 @@ export async function writeSceneCode(sc, story, idx, prevProblems = '', critique
   let problems = prevProblems; let code = '';
   for (let a = 0; a < 3; a++) {
     const r = await completeJSON(`Write the animation of ONE scene of a Short as a React component (JSX).
-Video: "${story.topic}". Scene ${idx + 1} of ${story.scenes.length}: heading "${sc.heading}", length ${sc.seconds} s.
+Video: "${story.topic}". Scene ${idx + 1} of ${story.scenes.length}, length ${sc.seconds} s.
 WHAT MUST BE SEEN (exactly this, with this timing): ${sc.picture}
-Captions (drawn by the system, do not draw them): ${JSON.stringify(sc.captions)}
 ${KIT_DOC}
-Rules: everything animates continuously from t=0 to t=${sc.seconds} (smooth, purposeful motion: objects travel, grow, fall, draw themselves; numbers count with K.fmt); big shapes (use the whole width 4-96 and a tall area 60-160); the gold hero figure (size 15-18) is the focus; nothing important in y<58; NO imports, NO external data, only the props t and K; a number on screen must equal the number in the captions.
+Rules: everything animates continuously from t=0 to t=${sc.seconds} (smooth, purposeful motion; objects travel, grow, fall; physical cause and effect); use the whole width 4-96 and tall area 40-160; the gold hero figure (size 15-18) is the focus. NO text nodes, words, letters, digits, captions, labels, signage, or UI; NO imports, NO external data, only props t and K.
 ${problems ? `YOUR PREVIOUS CODE FAILED: ${problems}\nPrevious code:\n${code}\n` : ''}${critique ? `A reviewer watched the rendered scene and said: ${critique}\nFix exactly this.\n` : ''}
 Example of the required file shape (a different idea; copy the style of code, not the content):
 ${EXAMPLE}

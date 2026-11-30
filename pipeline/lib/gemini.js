@@ -4,20 +4,18 @@
 // Free-tier daily limits differ by model. Keep the fallback list to models
 // verified against the configured AI Studio key; stale aliases waste a full
 // render attempt and can trigger a paid-provider fallback unnecessarily.
+import { fetchGemini, geminiConfigured, geminiKeysExhausted } from './gemini-keys.js';
+export { geminiConfigured };
 export const GEMINI_MODELS = (process.env.GEMINI_MODELS ||
   'gemini-3.1-flash-lite,gemini-3.5-flash-lite')
   .split(',').map((m) => m.trim()).filter(Boolean);
 const dead = new Set(); // models that 404'd or ran out of quota this process
 
-export function geminiConfigured() {
-  return Boolean(process.env.GEMINI_API_KEY);
-}
-
 async function callModel(model, system, prompt, { maxTokens, temperature, json }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetch(url, {
+  const res = await fetchGemini(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -51,6 +49,7 @@ export async function geminiComplete(system, prompt, { maxTokens = 1500, tempera
         return await callModel(model, system, prompt, { maxTokens, temperature, json });
       } catch (error) {
         errors.push(error.message.slice(0, 200));
+        if (geminiKeysExhausted()) { dead.add(model); break; }
         const quota = error.status === 429 && /quota|exhaust/i.test(error.message);
         if (error.status === 404 || error.status === 400 || quota) { dead.add(model); break; }
         await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
@@ -64,9 +63,10 @@ export async function geminiComplete(system, prompt, { maxTokens = 1500, tempera
 export async function geminiRaw(body, { timeout = 120_000 } = {}) {
   const errors = [];
   for (const model of GEMINI_MODELS) {
+    if (geminiKeysExhausted()) break;
     if (dead.has(model)) continue;
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    const res = await fetchGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body), signal: AbortSignal.timeout(timeout)
     }).catch((e) => ({ ok: false, status: 0, text: async () => e.message }));
     if (res.ok) return res.json();

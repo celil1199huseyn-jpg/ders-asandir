@@ -252,10 +252,6 @@ export const Board = ({ s, frames, subject }) => {
   // the drawing fills the whole 9:16 frame (y from 0 to 178)
   const boardSize = vertical ? width * 0.9 : height * 0.74;
   const eqSize = vertical ? 44 : 30;
-  const heading = s.heading ? (
-    <div style={{ fontFamily: SANS, fontSize: vertical ? 46 : 38, fontWeight: 800, color: s.theme === 'paper' ? '#9a4f00' : PALETTE.yellow, textAlign: 'center',
-      opacity: interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div>
-  ) : null;
   const board = (
     <svg width={full ? '100%' : boardSize} height={full ? '100%' : boardSize} viewBox={full ? '0 0 100 178' : '0 0 100 100'}
       style={full ? { position: 'absolute', inset: 0 } : { overflow: 'visible', filter: paper ? 'drop-shadow(0 10px 8px rgba(0,0,0,0.28))' : undefined }}>
@@ -275,13 +271,6 @@ export const Board = ({ s, frames, subject }) => {
     return (
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, #111216 0%, #030304 75%)' }}>
         {board}
-        <div style={{ position: 'absolute', top: height * 0.1, left: 40, right: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          {s.heading ? <div style={{ fontFamily: SANS, fontSize: 52, fontWeight: 800, color: '#ffffff', textAlign: 'center', textShadow: '0 0 18px rgba(255,255,255,0.35)',
-            opacity: interpolate(frame, [0, 10], [0, 1], { extrapolateRight: 'clamp' }) }}>{s.heading}</div> : null}
-          {lines.map((l, i) => { if ((+l.step || 0) !== current) return null; const st = startOf(+l.step || 0); const o2 = interpolate(frame, [st, st + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-            return <div key={i} style={{ fontFamily: SANS, fontSize: 46, fontWeight: 700, color: col(l.color, '#ffc83d'), textAlign: 'center', opacity: o2,
-              transform: `translateY(${(1 - o2) * 14}px)`, textShadow: '0 0 16px rgba(255,200,61,0.45)' }}>{live(l.text).replace(/\[[\w-]+\]/g, '')}</div>; })}
-        </div>
       </AbsoluteFill>
     );
   }
@@ -290,7 +279,6 @@ export const Board = ({ s, frames, subject }) => {
       {paper ? <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.18, mixBlendMode: 'multiply' }}>
         <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch" /></filter>
         <rect width="100%" height="100%" filter="url(#grain)" /></svg> : null}
-      {heading}
       <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', justifyContent: 'center', gap: vertical ? 30 : 50, flex: 1, width: '100%' }}>
         {board}
         {lines.length ? <div style={{ flex: vertical ? 'none' : 1, minWidth: 0, maxWidth: vertical ? '100%' : '48%' }}>{eqs}</div> : null}
@@ -406,7 +394,6 @@ export const Reaction = ({ s, frames }) => {
   const svgW = Math.min(vertical ? width * 0.9 : width * 0.85, (height * (vertical ? 0.58 : 0.62) * W) / H);
   return (
     <AbsoluteFill style={{ background: INK.bg, alignItems: 'center', justifyContent: 'center', fontFamily: SANS, color: INK.line }}>
-      {s.heading ? <div style={{ position: 'absolute', top: vertical ? 140 : 40, fontSize: vertical ? 50 : 40, fontWeight: 800, color: PALETTE.yellow, opacity: appear }}>{s.heading}</div> : null}
       <svg width={svgW} height={(svgW * H) / W} viewBox={`0 0 ${W} ${H}`}>
         <path d={vertical ? "M 50 68 L 50 80 M 46 76 L 50 80 L 54 76" : "M 74 45 L 86 45 M 82 41 L 86 45 L 82 49"} stroke={INK.dim} strokeWidth={0.8} fill="none" opacity={appear} />
         {/* reactant bonds break */}

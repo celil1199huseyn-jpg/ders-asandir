@@ -5,7 +5,7 @@ import { Gen } from './Gen.jsx';
 import { LessonThumbnail } from './Thumbnail.jsx';
 import { FinanceThumbnail } from './FinanceThumbnail.jsx';
 
-const FPS = 24;
+const FPS = 60;
 
 const demo = {
   subject: 'Riyaziyyat', grade: 5, title: 'ƏBOB və ƏKOB',
@@ -24,7 +24,7 @@ export const Root = () => (
   <Composition
     id="LessonShort"
     component={Lesson}
-    fps={30}
+    fps={60}
     width={1080}
     height={1920}
     durationInFrames={30 * 12}
@@ -34,7 +34,7 @@ export const Root = () => (
   <Composition
     id="GenShort"
     component={Gen}
-    fps={30}
+    fps={60}
     width={1080}
     height={1920}
     durationInFrames={30 * 12}
@@ -54,12 +54,12 @@ export const Root = () => (
   <Composition
     id="LessonThumbnail"
     component={LessonThumbnail}
-    fps={24}
+    fps={60}
     width={1280}
     height={720}
     durationInFrames={1}
     defaultProps={{ subject: 'Riyaziyyat', grade: 5, lessonNumber: 1, title: 'Yeni dərs', variant: 0 }}
   />
-  <Composition id="FinanceThumbnail" component={FinanceThumbnail} fps={24} width={1280} height={720} durationInFrames={1} defaultProps={{ variant: 0, title: 'A SURPRISE BILL?' }} />
+  <Composition id="FinanceThumbnail" component={FinanceThumbnail} fps={60} width={1280} height={720} durationInFrames={1} defaultProps={{ variant: 0, title: 'A SURPRISE BILL?' }} />
   </>
 );

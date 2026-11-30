@@ -10,6 +10,7 @@ import path from 'path';
 import { melotts, cloudflareConfigured } from './cloudflare.js';
 import { ffmpeg } from './ffmpeg.js';
 import { MOCK } from './llm.js';
+import { fetchGemini, geminiConfigured, geminiKeysExhausted } from './gemini-keys.js';
 
 const DEFAULT_VOICE = 'en-US-AndrewMultilingualNeural';
 const DEFAULT_RATE = '-5%';
@@ -38,9 +39,9 @@ let edgeDown = false;
 const GEMINI_TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
 const GEMINI_TTS_VOICE = process.env.GEMINI_TTS_VOICE || 'Charon';
 async function geminiTts(text, outPath) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent`, {
+  const res = await fetchGemini(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: `Say in a confident, natural, engaging narrator voice: ${text}` }] }],
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: GEMINI_TTS_VOICE } } } }
@@ -117,13 +118,15 @@ export async function synthesize(text, outPath, { voice = DEFAULT_VOICE, rate = 
     }
   }
 
-  if (process.env.GEMINI_API_KEY && process.env.LESSON_TTS !== 'edge' && !geminiTtsDown) {
+  if (geminiConfigured() && process.env.LESSON_TTS !== 'edge' && !geminiTtsDown) {
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (geminiKeysExhausted()) { geminiTtsDown = true; break; }
       try {
         await geminiTts(text, outPath);
         return 'gemini-tts';
       } catch (error) {
         errors.push(`gemini-tts: ${error.message}`);
+        if (geminiKeysExhausted()) { geminiTtsDown = true; break; }
         await sleep((/429/.test(error.message) ? 20000 : 3000) * (attempt + 1));
       }
     }
