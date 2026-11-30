@@ -18,28 +18,42 @@ const HISTORY = path.resolve(process.env.FIN_HISTORY || path.join('data', 'finan
 const KINDS = ['figure', 'trend', 'ladder', 'stairs', 'bar', 'coin', 'pile', 'ball', 'ground', 'platform', 'terrain', 'counter', 'text',
   'line', 'arrow', 'circle', 'rect', 'polygon', 'point', 'graph'];
 
-const STYLE = `STYLE (a guide, not a template - pick whatever simple animation tells THIS story best): pure black background, minimal glowing stick figures, GOLD (#ffc83d, "yellow") for the hero / the smart choice,
-white/gray for the other person or the bad choice, glowing stock-chart lines (red when falling, gold when rising), gold coin piles, dark rock terrain.
-There is NO voice-over: the story is told only by animation + short on-screen text (like WIN / LOSE, "+$5 per day", "Year 10", "Day 1 vs Day 365").
-One strong visual METAPHOR per scene (e.g. one bad day = a red drop inside a rising gold chart; making excuses vs finding a way = two ladders with a $ scale;
-hard now/easy later = pushing a heavy cart uphill vs coasting down; what people see vs what they don't = a figure on a cliff top vs the spiky climb below).
-Split-screen comparisons work great: left half (x 0-50) vs right half (x 50-100) with a short label above each.
-Something must ALWAYS move: walking/climbing figures (path), charts drawing, counters ticking ($0 -> $4,950), coins dropping, piles growing.`;
+const STYLE = `STYLE: pure black background, minimal glowing stick figures. ONE hero figure in GOLD ("yellow") that appears in EVERY scene (same character, so the viewer follows ONE person);
+white/gray = other people or the bad choice. Stock-chart lines glow red when falling, gold when rising; gold coin piles; stairs/ladders/cliffs.
+There is NO voice-over: the story is understood ONLY from big animation + 1-5 word captions. If a 10-year-old could not follow it with the sound off, redo it.
+RULES THAT MAKE IT UNDERSTANDABLE (the owner rejected videos that broke them):
+1. 4-5 scenes only, each 5-9 s. EACH scene = ONE simple metaphor with ONE big thing happening. Never fill a scene with many small unrelated shapes.
+2. The hero figure is BIG and is the center of attention (size 14-18, it is drawn 2.2x larger automatically, so size 16 already fills a third of the screen). Max 3 figures per scene.
+3. Everything moves with a purpose: the hero walks/climbs along a path, a chart draws itself, a number counts up as the hero climbs, coins pile up.
+4. A number shown on screen must be the number the caption talks about, and it must fit the screen (counters are auto-fitted; keep them <= 7 characters like $4,950 or $100K).
+5. Words WIN / LOSE only when two figures are shown side by side and one clearly wins. Do not put a giant WIN/LOSE on an empty screen.
+6. Use the WHOLE canvas: ground near y 150, hero feet on it, the main object (stairs/chart/pile/cliff) spanning most of the width (w 60-95) and height (h 60-100). No empty halves.
+7. Story arc: scene 1 = the problem in a picture (hook), scenes 2-3 = the struggle / the smart habit shown as movement, last scene = the result (counter reaches the big number, pile grows, hero on top) + a 3-6 word memorable line.
+GOOD SCENE EXAMPLES (copy the level of simplicity, not the content):
+A) "One extra $5 a day": {"type":"board","full":true,"heading":"$5 a day","lines":[{"text":"Day 1","step":0},{"text":"Year 10","step":1}],"holds":[2.2,5],
+ "shapes":[{"kind":"ground","y":150,"x1":0,"x2":100,"step":0},{"kind":"stairs","x":6,"y":150,"w":88,"h":95,"steps":16,"color":"white","step":0},
+ {"kind":"figure","x":8,"y":150,"size":16,"color":"yellow","pose":"stand","step":0},
+ {"kind":"figure","x":8,"y":150,"size":16,"color":"yellow","pose":"climb","path":[[30,128],[55,100],[80,70],[90,56]],"seconds":4.5,"endPose":"cheer","step":1},
+ {"kind":"counter","x":50,"y":72,"from":0,"to":18250,"prefix":"$","seconds":4.5,"size":9,"color":"yellow","step":1}]}
+B) "A bad day is just a dip": {"type":"board","full":true,"heading":"One bad day","lines":[{"text":"It hurts...","step":0},{"text":"...then it grows","step":1}],"holds":[3,4],
+ "shapes":[{"kind":"trend","x":4,"y":60,"w":92,"h":80,"series":[3,4,5,6,7,6,3,4,6,8,10,12,15],"seconds":6,"rider":{"at":12,"pose":"cheer","color":"yellow"},"step":0}]}
+C) "Two people, same salary": {"type":"board","full":true,"heading":"Same salary","lines":[{"text":"Spends it all","step":1},{"text":"Saves $5 a day","step":1}],"holds":[2,5],
+ "shapes":[{"kind":"ground","y":150,"x1":0,"x2":100,"step":0},{"kind":"figure","x":25,"y":150,"size":16,"color":"gray","pose":"sad","label":"Him","step":0},{"kind":"figure","x":75,"y":150,"size":16,"color":"yellow","pose":"stand","label":"You","step":0},
+ {"kind":"pile","x":75,"y":135,"w":14,"count":30,"step":1},{"kind":"counter","x":75,"y":72,"from":0,"to":1825,"prefix":"$","seconds":4,"size":8,"color":"yellow","step":1},{"kind":"counter","x":25,"y":72,"from":0,"to":0,"prefix":"$","seconds":1,"size":8,"color":"gray","step":1}]}`;
 
-const SCHEMA = `Canvas: x 0..100 (left->right), y 0..178 (top->bottom) = the whole vertical phone screen. Keep the top 0-35 free for the heading/captions.
-Ground lines around y 120-150. Figures: (x,y) = FEET, size 10-16.
-Scene = {"type":"board","full":true,"heading":"2-5 words, white (optional)",
-  "lines":[{"text":"caption for step 0","step":0},{"text":"caption for step 1","step":1}, ...],   (1-7 words each, gold, appear one by one)
-  "holds":[2.2, 2.8, ...],   (seconds each step stays on screen before the next; 1.6-4 s, longer when there is more to read/see)
+const SCHEMA = `Canvas: x 0..100 (left->right), y 0..178 (top->bottom) = the whole vertical phone screen. The top 0-58 is reserved for the heading + the ONE caption of the current step (drawn there automatically): put nothing there. Counters/numbers at y 68-100, above the hero/pile.
+Ground line around y 150. Figures: (x,y) = FEET, size 12-18 (auto-enlarged).
+Scene = {"type":"board","full":true,"heading":"2-4 words, white (optional)",
+  "lines":[{"text":"caption for step 0","step":0},{"text":"caption for step 1","step":1}],   (1-6 words each, gold; ONE caption is shown at a time, each replaces the previous one; at most 3 per scene)
+  "holds":[2.2, 4.5],   (seconds each step stays before the next; the LAST step can be long, 4-6 s, while the hero walks / the chart draws)
   "shapes":[...]}
-Big words INSIDE the picture are text shapes: {"kind":"text","x":50,"y":90,"text":"WIN","size":9,"italic":false,"color":"green"}.
 Shapes (each may have "step": k = appears when step k starts; "color": "yellow" (gold) | "white" | "gray" | "red" | "green"):
-  figure{x,y,size,pose,path:[[x,y],...],seconds,endPose,label}  pose: stand|walk|run|climb|push|cheer|sad|think|sit
+  figure{x,y,size,pose,path:[[x,y],...],seconds,endPose,label}  pose: stand|walk|run|climb|push|cheer|sad|think|sit   (path = where it moves to, step by step; give 3-5 points so it follows stairs/hills)
   trend{x,y,w,h,series:[numbers...12-25 points],seconds,rider:{at:index,pose:"sad"|"cheer",color}}  (stock chart drawing itself)
-  ladder{x,y,w,h,rungs} | stairs{x,y,w,h,steps} | terrain{points:[[x,y],...]} (hill/cliff/valley top edge, filled below)
+  ladder{x,y,w,h,rungs} | stairs{x,y,w,h,steps} (x,y = bottom-left, grows up and to the right) | terrain{points:[[x,y],...]} (hill/cliff/valley top edge, filled below)
   pile{x,y,w,count} (gold coins) | coin{x,y} (drops in) | bar{x,y,w,h,value,label,fill} (grows up from y)
-  counter{x,y,from,to,prefix:"$",suffix,decimals,seconds,size} (live number) | text{x,y,text,size,italic:false}
-  ball{x,x2,y,r,r2,seconds} (snowball rolling and growing = compounding) | ground{y} | line/arrow{x1,y1,x2,y2}
+  counter{x,y,from,to,prefix:"$",suffix,decimals,seconds,size} (live number, auto-fitted) | text{x,y,text,size,italic:false} (auto-fitted)
+  ball{x,x2,y,r,r2,seconds} (snowball rolling and growing = compounding) | ground{y,x1,x2} | line/arrow{x1,y1,x2,y2}
 Any number may be keyframes that glide over the scene, e.g. "x":[20,60] or "h":[10,90].`;
 
 const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
@@ -51,7 +65,7 @@ const readJson = async (f, d) => { try { return JSON.parse(await readFile(f, 'ut
 function validate(v) {
   const errors = [];
   const scenes = Array.isArray(v?.scenes) ? v.scenes : [];
-  if (scenes.length < 4 || scenes.length > 8) errors.push(`need 4-8 scenes, got ${scenes.length}`);
+  if (scenes.length < 3 || scenes.length > 6) errors.push(`need 4-5 scenes, got ${scenes.length}`);
   let total = 0;
   scenes.forEach((sc, i) => {
     sc.type = 'board'; sc.full = true;
@@ -106,8 +120,8 @@ ${process.env.VIDEO_BRIEF ? `Owner's notes (follow them): ${process.env.VIDEO_BR
 NO voice-over, only background music: the idea must be understood from the animation + short English captions.
 Tell it as a small STORY with a turn: problem -> struggle -> the smart choice -> the result (motivating, hopeful).
 The first scene must hook in under 2 seconds (a striking picture + a bold 2-5 word caption). The last scene = a short memorable line.
-Use punchy on-screen words where they help: WIN / LOSE, "+$5 per day", "Day 1", "Year 10", "$0 -> $100,000".
-4-7 scenes, each with 2-5 steps.
+Use short on-screen words where they help: "+$5 per day", "Day 1", "Year 10", "$0 -> $100,000".
+4-5 scenes, each with 1-3 steps.
 ${STYLE}
 ${SCHEMA}
 ${fix}
