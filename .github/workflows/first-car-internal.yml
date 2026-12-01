@@ -25,6 +25,8 @@ jobs:
       - name: Install existing project dependencies
         run: |
           npm install --no-audit --no-fund
+          REMOTION_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/remotion/package.json','utf8')).version")
+          npm install --no-audit --no-fund --no-save --package-lock=false "@remotion/google-fonts@$REMOTION_VERSION"
           npx remotion browser ensure
       - name: Render original silent story
         run: |
