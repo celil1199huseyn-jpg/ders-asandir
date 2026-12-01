@@ -27,6 +27,7 @@
     "factory": {"widthM":18.0,"heightM":9.0,"artWidth":184,"artHeight":230},
     "house": {"widthM":9.0,"heightM":6.0,"artWidth":184,"artHeight":230},
     "chart": {"widthM":0.6,"heightM":0.4,"artWidth":120,"artHeight":110},
+    "shelf": {"widthM":1.2,"heightM":1.6,"artWidth":180,"artHeight":220},
     "box": {"widthM":0.4,"heightM":0.35,"artWidth":104,"artHeight":138},
     "person": {"widthM":0.45,"heightM":1.75,"artWidth":80,"artHeight":300},
     "laptop": {"widthM":0.32,"heightM":0.23,"artWidth":172,"artHeight":105},

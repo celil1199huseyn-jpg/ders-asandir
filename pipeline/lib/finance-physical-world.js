@@ -19,7 +19,7 @@ export function propPixels(kind,requested){
 }
 
 export function shotZoom(shot,focusWidthPx,focusHeightPx){
- const desired={wide:.3,medium:.48,close:.34,detail:.38,tracking:.44,compare:.4}[shot]||.42;
+ const desired={wide:.3,medium:.36,close:.45,detail:.60,tracking:.36,compare:.32}[shot]||.36;
  if(!Number.isFinite(focusHeightPx)||focusHeightPx<=0||!Number.isFinite(focusWidthPx)||focusWidthPx<=0)return shot==='wide'?.9:1.05;
  const widthLimit=608*(shot==='wide'?.76:.82)/focusWidthPx,heightLimit=1080*desired/focusHeightPx;
  return Math.max(.25,Math.min(18,widthLimit,heightLimit));

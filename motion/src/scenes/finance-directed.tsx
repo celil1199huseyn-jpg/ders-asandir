@@ -19,6 +19,7 @@ function assetBody(p:any,screenRef:any){
   case 'bank_card': case 'credit_card': return <><Rect width={120} height={76} radius={9} fill={p.kind==='credit_card'?'#29485b':'#70572d'} stroke={p.kind==='credit_card'?CYAN:GOLD} lineWidth={5}/><Rect x={-35} y={-12} width={24} height={20} radius={4} fill="#d6c178"/><Line points={[[-49,18],[48,18]]} stroke="#e5d6a8" lineWidth={4} opacity={.7}/></>;
   case 'cash_register': return <><Rect width={142} height={105} y={10} radius={10} fill="#263f42" stroke={MINT} lineWidth={5}/><Rect x={-25} y={-50} width={75} height={42} fill="#102a34" stroke={CYAN} lineWidth={3}/><Rect width={175} y={-55} height={13} fill="#adcccc"/></>;
   case 'atm': return <><Rect width={126} height={205} radius={12} fill="#253b46" stroke={CYAN} lineWidth={6}/><Rect width={82} height={48} y={-50} fill="#102c38" stroke={MINT} lineWidth={3}/><Rect width={75} height={16} y={38} fill="#111c24"/><Circle y={77} size={8} fill={GOLD}/></>;
+  case 'shelf': return <><Rect width={168} height={204} y={4} fill="#243d49" stroke={CYAN} lineWidth={5}/>{[-58,8,74].map((y,i)=><Node key={`${p.id}-shelf-row-${i}`}><Rect width={174} height={10} y={y+30} fill="#a9c7c8"/>{[-54,0,54].map((x,j)=><Rect key={`${p.id}-product-${i}-${j}`} x={x} y={y} width={34} height={42} radius={5} fill={['#c88958','#77b99c','#bc7e87'][(i+j)%3]} stroke="#f2cf86" lineWidth={2}/>)}</Node>)}</>;
   case 'shopping_bag': case 'basket': case 'groceries': return <><Rect width={84} height={94} y={9} radius={6} fill="#9b7954" stroke="#dfbd86" lineWidth={4}/><Line points={[[-23,-35],[-23,-58],[23,-58],[23,-35]]} stroke="#dfbd86" lineWidth={4}/>{[-21,0,21].map((x,i)=><Circle key={`${p.id}-bag-item-${i}`} x={x} y={-40-(i%2)*7} size={27} fill={['#df9775','#73c78e','#e2b563'][i]}/>)}</>;
  case 'usd_bill': case 'cash': return <><Rect width={120} height={52} radius={4} fill="#426d50" stroke="#d5dc9a" lineWidth={4}/><Circle size={31} stroke="#d5dc9a" lineWidth={2}/><Line points={[[-51,-15],[-38,-15]]} stroke="#d5dc9a" lineWidth={3}/><Line points={[[38,15],[51,15]]} stroke="#d5dc9a" lineWidth={3}/></>;
  case 'coin': return <><Circle size={78} fill="#b88838" stroke="#fff0c4" lineWidth={5}/><Circle size={56} stroke="#f4cf76" lineWidth={3}/></>;
@@ -60,9 +61,12 @@ export default makeScene2D(function*(view){
  const getPropPoint=(id:string)=>{const p=(plan.props||[]).find((x:any)=>x.id===id);return p?{x:px(p.x),y:py(p.y)}:{x:0,y:0};};
  let holding=new Map<string,{id:string,handX:number,handY:number}>();let elapsed=0;
  for(const beat of plan.beats||[]){
-  const beatTime=beat.seconds;const cameraPoint=beat.focus==='hero'?actorOrigins.get(plan.actors[0].id):getPropPoint(beat.focus);const focused=propPixelSizes.get(beat.focus);const focusHeight=focused?.height||324,focusWidth=focused?.width||90;const shotScale=shotZoom(beat.shot,focusWidth,focusHeight);
+  const beatTime=beat.seconds;const cameraPoint=actorOrigins.get(beat.focus)||getPropPoint(beat.focus);const focused=propPixelSizes.get(beat.focus);const focusHeight=focused?.height||324,focusWidth=focused?.width||90;const shotScale=shotZoom(beat.shot,focusWidth,focusHeight);
   const focus=cameraPoint||{x:0,y:0};const movement=.38;
-  yield* all(...[...spaceRefs.entries()].map(([id,ref])=>ref().opacity(id===beat.location?1:0,.32)),...[...(plan.props||[])].filter(p=>p.location).map(p=>propRefs.get(p.id)().opacity(p.location===beat.location?1:0,.32)),camera().scale(scale*shotScale,.48),camera().position([focus.x,focus.y-80],.48));
+  // Node.position translates scene content; it is not a camera target API.
+  // Negate the focused world point to center it. Positive translation pushed
+  // the action down and left excessive empty headroom in portrait scenes.
+  yield* all(...[...spaceRefs.entries()].map(([id,ref])=>ref().opacity(id===beat.location?1:0,.32)),...[...(plan.props||[])].filter(p=>p.location).map(p=>propRefs.get(p.id)().opacity(p.location===beat.location?1:0,.32)),camera().scale(scale*shotScale,.48),camera().position([-focus.x*shotScale,-focus.y*shotScale],.48));
   const actions=beat.actions;const unit=Math.max(.12,(beatTime-.48)/actions.length);
   for(const a of actions){
    let spent=0;const rig=actors.get(a.actor);const origin=actorOrigins.get(a.actor);const point=a.target?getPropPoint(a.target):null;const hand=a.hand==='left'?'leftHand':'rightHand';
@@ -80,7 +84,7 @@ export default makeScene2D(function*(view){
     if(a.verb==='open'||a.verb==='close'){const ref=propRefs.get(a.target);if(ref){yield* ref().rotation(a.verb==='open'?8:-8,unit*.18);spent+=unit*.18;}}
     if(a.verb==='look'||a.verb==='point'){rig.lookAt([point.x,point.y]);}
     if(a.emotion)rig.emotion(a.emotion);yield* waitFor(Math.max(.04,unit*.12));spent+=Math.max(.04,unit*.12);if(!['reach','take','carry'].includes(a.verb))pose();
-   }else if(['look','inspect'].includes(a.verb)&&rig&&point){rig.lookAt([point.x,point.y]);if(a.verb==='inspect'){yield* all(camera().position([point.x,point.y],unit*.4),camera().scale(scale*1.7,unit*.4));spent+=unit*.4;}yield* waitFor(unit*.55);spent+=unit*.55;}
+   }else if(['look','inspect'].includes(a.verb)&&rig&&point){rig.lookAt([point.x,point.y]);if(a.verb==='inspect'){const detailScale=scale*Math.min(1.7,Math.max(1.1,shotScale*1.25));yield* all(camera().position([-point.x*detailScale/scale,-point.y*detailScale/scale],unit*.4),camera().scale(detailScale,unit*.4));spent+=unit*.4;}yield* waitFor(unit*.55);spent+=unit*.55;}
    else if(a.verb==='react'&&rig){rig.emotion(a.emotion||'surprised');yield* tween(unit,t=>rig.pose({x:origin?.x||0,y:origin?.y||230,phase:0,lean:(a.emotion==='sad'?-9:a.emotion==='surprised'?6:4)*Math.sin(Math.PI*t),crouch:a.emotion==='sad'?.08*Math.sin(Math.PI*t):0,squash:-.1*Math.sin(Math.PI*t)}));spent=unit;}
    else if(a.verb==='show_graph'||a.verb==='hide_graph'){const p=plan.props.find((x:any)=>x.kind==='chart');if(p)yield* propRefs.get(p.id)().opacity(a.verb==='show_graph'?1:0,unit);else yield* waitFor(unit);spent=unit;}
    else {yield* waitFor(unit);spent=unit;}

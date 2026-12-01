@@ -34,11 +34,11 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
   let gazeAngle=0;
   parent.add(<Node ref={root} x={x} y={y-GROUND_PIVOT_COMPENSATION}>
     <Line ref={body} closed points={[[-32,-67],[32,-67],[39,-5],[25,21],[-25,21],[-39,-5]]} fill="#17232e" stroke={color} lineWidth={6} shadowColor={glow} shadowBlur={21}/>
-    <Circle ref={head} x={0} y={-116} width={72} height={82} fill="#101a24" stroke={color} lineWidth={6} shadowColor={glow} shadowBlur={22}/>
+    <Circle ref={head} x={0} y={-116} width={62} height={70} fill="#101a24" stroke={color} lineWidth={5} shadowColor={glow} shadowBlur={22}/>
     <Circle ref={eyeL} x={-14} y={-121} size={7} fill="#fff4dd"/><Circle ref={eyeR} x={14} y={-121} size={7} fill="#fff4dd"/>
     <Line ref={mouth} points={[[-9,-105],[0,-102],[9,-105]]} stroke="#fff4dd" lineWidth={3} lineCap="round"/>
-    {bones.map((b,i)=><Line key={`${rigId}-bone-${i}`} ref={b} points={[[0,0],[0,1]]} stroke={color} lineWidth={i<4?22:26} lineCap="round" lineJoin="round" shadowColor={glow} shadowBlur={i<4?14:17}/>) }
-    {hands.map((h,i)=><Circle key={`${rigId}-hand-${i}`} ref={h} size={22} fill="#ffd9bd" stroke={color} lineWidth={3} shadowColor={glow} shadowBlur={10}/>) }
+    {bones.map((b,i)=><Line key={`${rigId}-bone-${i}`} ref={b} points={[[0,0],[0,1]]} stroke={color} lineWidth={i<4?16:19} lineCap="round" lineJoin="round" shadowColor={glow} shadowBlur={i<4?12:14}/>) }
+    {hands.map((h,i)=><Circle key={`${rigId}-hand-${i}`} ref={h} size={12} fill="#ffd9bd" stroke={color} lineWidth={2} shadowColor={glow} shadowBlur={7}/>) }
     {shoes.map((s,i)=><Polygon key={`${rigId}-shoe-${i}`} ref={s} points={[[0,0],[28,3],[34,12],[4,13],[-5,8]]} fill="#182631" stroke={color} lineWidth={4} shadowColor={glow} shadowBlur={8}/>) }
   </Node>);
   const actor={
@@ -59,8 +59,11 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
       const footL=p.leftFoot??[-27+(walking?gait*28:0),125-(walking?Math.max(0,gait)*22:0)];
       const footR=p.rightFoot??[27-(walking?gait*28:0),125-(walking?Math.max(0,-gait)*22:0)];
       const handSwing=walking?gait*11:0;
-      const handL=p.leftHand??[-34-handSwing,53+(walking?Math.cos(phase)*3:0)];
-      const handR=p.rightHand??[34+handSwing,53-(walking?Math.cos(phase)*3:0)];
+      // Neutral hands rest beside the waist, not over the knees. That keeps
+      // the silhouette readable and prevents the old peach wrist dots from
+      // looking like visible knee/elbow joints in a still pose.
+      const handL=p.leftHand??[-38-handSwing,28+(walking?Math.cos(phase)*3:0)];
+      const handR=p.rightHand??[38+handSwing,28-(walking?Math.cos(phase)*3:0)];
       // The canvas y-axis points down: positive bend moves the left-side elbow outward,
       // while the right-side elbow and knee require the opposite sign to avoid crossed limbs.
       const elbowL=solveTwoBone(shoulderL,handL,58,58,1), elbowR=solveTwoBone(shoulderR,handR,58,58,-1);

@@ -1,5 +1,5 @@
 const SOURCES = new Set(['www.consumerfinance.gov','consumer.ftc.gov','www.ftc.gov','www.bls.gov','www.sec.gov','www.investor.gov','www.fdic.gov','www.federalreserve.gov','www.treasury.gov']);
-const ASSETS = new Set(['cash','usd_bill','coin','wallet','bank_card','credit_card','phone','shopping_bag','groceries','cash_register','bank','atm','receipt','calendar','clock','contract','house','car','factory','store','office','laptop','chart','box','basket','person','custom']);
+const ASSETS = new Set(['cash','usd_bill','coin','wallet','bank_card','credit_card','phone','shopping_bag','groceries','cash_register','bank','atm','receipt','calendar','clock','contract','house','car','factory','store','office','laptop','chart','box','basket','shelf','person','custom']);
 const ACTIONS = new Set(['walk','look','reach','take','carry','place','pay','tap','open','close','point','react','wait','press','hand_over','inspect','show_graph','hide_graph']);
 const EMOTIONS = new Set(['neutral','curious','happy','surprised','worried','sad','relieved','confident']);
 const SHOTS = new Set(['wide','medium','close','detail','tracking','compare']);
@@ -24,6 +24,7 @@ export function validateFinanceStoryboard(input,{preview=false}={}){
  for(const x of input.actors){if(!safeId(x.id)||actors.has(x.id)||!num(x.x,-.42,.42)||!num(x.y,.45,.82)||!num(x.height,.22,.38)||!EMOTIONS.has(x.emotion||'neutral'))fail('invalid actor');actors.set(x.id,x);}
  for(const x of input.props){
   if(!safeId(x.id)||props.has(x.id)||!ASSETS.has(x.kind)||!num(x.x,-.46,.46)||!num(x.y,.24,.88))fail('invalid prop: '+x.id);
+  if(['bank','house','factory','store','office'].includes(x.kind))fail('place-scale asset must be a scene location, not a hand-scale prop: '+x.id);
   let physical;try{physical=physicalSize(x.kind,x.sizeMeters);}catch(e){fail(`${x.id}: ${e.message}`);}
   if(!num(physical.widthM,.01,30)||!num(physical.heightM,.01,30)||physical.widthM/physical.heightM<.035||physical.widthM/physical.heightM>30)fail('unrealistic physical prop dimensions: '+x.id);
   x.sizeMeters={widthM:physical.widthM,heightM:physical.heightM};
@@ -38,7 +39,7 @@ export function validateFinanceStoryboard(input,{preview=false}={}){
  }
  let seconds=0;const verbs=new Set();let interactions=0;
  for(const b of input.beats){
-  if(!safeId(b.id)||beats.has(b.id)||!locations.has(b.location)||!num(b.seconds,.45,5.5)||!SHOTS.has(b.shot)||!text(b.intent,180)||!text(b.cause,180)||!text(b.effect,180)||!Array.isArray(b.actions)||b.actions.length<1||b.actions.length>6)fail('invalid beat purpose, timing, camera, or causal link');
+  if(!safeId(b.id)||beats.has(b.id)||!locations.has(b.location)||!num(b.seconds,.45,5.5)||!SHOTS.has(b.shot)||!(actors.has(b.focus)||props.has(b.focus))||!text(b.intent,180)||!text(b.cause,180)||!text(b.effect,180)||!Array.isArray(b.actions)||b.actions.length<1||b.actions.length>6)fail('invalid beat focus, purpose, timing, camera, or causal link');
   seconds+=b.seconds;beats.set(b.id,b);
   for(const a of b.actions){if(!ACTIONS.has(a.verb))fail('unauthorized action: '+a.verb);verbs.add(a.verb);if(a.actor&&!actors.has(a.actor))fail('unknown actor: '+a.actor);if(a.target&&!props.has(a.target)&&!actors.has(a.target))fail('unknown target: '+a.target);if(a.verb==='react'&&!EMOTIONS.has(a.emotion))fail('invalid emotion');if(['reach','take','carry','place','pay','tap','hand_over','inspect','press','open','close'].includes(a.verb)){interactions++;if(!a.actor||!a.target)fail('interaction has no target: '+a.verb);}if(a.to&&(!Array.isArray(a.to)||a.to.length!==2||!num(a.to[0],-.46,.46)||!num(a.to[1],.45,.82)))fail('invalid movement target');if(a.amount!=null&&!num(a.amount,0,1e7))fail('invalid action amount');}
  }
