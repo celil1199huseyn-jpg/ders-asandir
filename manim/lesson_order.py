@@ -8,6 +8,9 @@ class OrderedLesson(Scene):
         with open(os.environ['STUDIO_PLAN_FILE'], encoding='utf-8') as handle:
             plan = json.load(handle)
         for step in plan['steps']:
+            # Child animations register individual dots with Scene. Clear the
+            # complete scientific layer, not just the parent VGroup reference.
+            self.clear()
             n = step['n']
             if not isinstance(n, int) or n < 1 or n > 99:
                 raise ValueError('Count must be a verified integer 1..99')
@@ -32,4 +35,4 @@ class OrderedLesson(Scene):
             if tens:self.play(Create(rods),run_time=.5)
             else:self.wait(.5)
             self.wait(max(.1,step['duration']-3.25))
-            self.remove(dots,number,rods)
+            self.clear()

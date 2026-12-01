@@ -6,7 +6,10 @@ import {ffmpeg,probeMedia,probeDuration} from './lib/ffmpeg.js';
 import {synthesize} from './lib/tts.js';
 const root=process.cwd(),out=path.resolve('out/studio-order');
 const order=validateOrder(JSON.parse(process.env.STUDIO_ORDER||'{}'));
-const progress=(done,total,stage)=>console.log(`\n================================\nTAMAMLANIB: ${Math.floor(done/total*100)}%\nQALIB: ${100-Math.floor(done/total*100)}%\nCARİ MƏRHƏLƏ: ${stage}\nLAYİHƏ: ${order.id}\n================================`);
+const progress=(done,total,stage)=>{
+ console.log(`\n================================\nTAMAMLANIB: ${Math.floor(done/total*100)}%\nQALIB: ${100-Math.floor(done/total*100)}%\nCARİ MƏRHƏLƏ: ${stage}\nLAYİHƏ: ${order.id}\n================================`);
+ console.log('::notice title=Studio milestone::'+JSON.stringify({id:order.id,scope:'render',done,total,stage}).replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));
+};
 const run=(cmd,args,env={})=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{cwd:root,env:{...process.env,...env},stdio:'inherit'});p.on('error',reject);p.on('close',c=>c===0?resolve():reject(new Error('Render mərhələsi uğursuz oldu: '+c)));});
 async function videoIn(dir){const all=await readdir(dir,{recursive:true});const file=all.find(f=>f.endsWith('.mp4')&&!f.includes('partial_movie_files'));if(!file)throw new Error('MP4 tapılmadı');return path.join(dir,file);}
 async function motion(story,kind,plan){
@@ -25,7 +28,7 @@ async function save(name,raw,kind,meta){
  const media=await probeMedia(destination);const technical=assertProductionMedia(media,kind);
  await ffmpeg(['-i',destination,'-f','null','-']);
  await cover(name,order.kind);await writeFile(path.join(out,name+'.json'),JSON.stringify({...meta,engineVersion:ENGINE_VERSION,technical,creativeAccepted:false,orderId:order.id},null,2));
- await ffmpeg(['-i',destination,'-vf','fps=1/4,scale=320:-1,tile=4x3','-frames:v','1','-q:v','3',path.join(out,name+'-contact.jpg')]);
+ await ffmpeg(['-i',destination,'-vf',`fps=12/${technical.duration},scale=320:-1,tile=4x3`,'-frames:v','1','-q:v','3',path.join(out,name+'-contact.jpg')]);
  files.push({video:name+'.mp4',metadata:name+'.json',thumbnail:name+'-thumb-A.jpg',kind});
 }
 async function lessonPart(plan,kind,name,title){
@@ -41,7 +44,7 @@ async function lessonPart(plan,kind,name,title){
  const mc=path.join(folder,'motion.mp4');
  try{const old=await probeMedia(mc);if(old.streams.find(s=>s.codec_type==='video')?.avg_frame_rate!=='60/1')throw new Error('bad checkpoint');}
  catch{const raw=await motion('lesson-order',kind,timed);await copyFile(raw,mc);}
- const manimDir=path.join(folder,'manim');
+ const manimDir=path.join(folder,'manim-science-v2');
  try{await videoIn(manimDir);}catch{await run(process.env.PYTHON||'python',['-m','manim','-qh','-r','1200,800','--fps','60','--media_dir',manimDir,'manim/lesson_order.py','OrderedLesson'],{STUDIO_PLAN_FILE:json});}
  const manim=await videoIn(manimDir);const destination=path.join(folder,'composite.mp4');
  const {width,height}=productionFormat(kind);const w=kind==='short'?950:1000;

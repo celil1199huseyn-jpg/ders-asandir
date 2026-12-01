@@ -13,6 +13,8 @@ if kind=='finance':
     d.rounded_rectangle((610,610,880,1000),radius=55,fill='#163839',outline=mint,width=13)
     for x in [665,745,825]:d.ellipse((x-26,910-26,x+26,910+26),fill=gold)
 else:
+    heading=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',70)
+    d.text((130,35),'Riyaziyyat · Dərs 1',font=heading,fill='white')
     for x in [300,550]:
         d.rounded_rectangle((x,140,x+145,730),radius=25,fill=gold)
         for i in range(1,10):d.line((x,140+i*59,x+145,140+i*59),fill='#173249',width=4)
