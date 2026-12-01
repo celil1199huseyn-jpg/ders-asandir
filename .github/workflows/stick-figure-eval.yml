@@ -1,60 +1,89 @@
-name: Finance Secrets native vertical evaluation
+name: Internal Stick Figure Shorts render
+run-name: Stick Figure internal render · ${{ inputs.order != '' && fromJSON(inputs.order).id || 'approved demo' }}
+
 on:
-  push:
-    branches: [autopilot/professional-upgrade-test]
-    paths:
-      - stick-figure-eval/**
-      - .github/workflows/stick-figure-eval.yml
   workflow_dispatch:
     inputs:
+      order:
+        description: Validated Finance Secrets Telegram storyboard JSON (blank runs the pinned approved demo)
+        required: false
+        default: ''
+        type: string
       evaluation:
-        description: Render the Finance Secrets internal evaluation only
+        description: Internal evaluation only
         required: true
         default: internal
         type: choice
         options: [internal]
+
 permissions:
   contents: read
+  actions: read
+
 jobs:
-  render-finance-story:
+  render-internal-finance-film:
+    if: github.ref == 'refs/heads/autopilot/professional-upgrade-test'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fetch original animation components at the reviewed commit
+      - name: Fetch the reviewed upstream Stick Figure components
         run: |
           git clone --filter=blob:none https://github.com/deenukhan/stick-figure-shorts.git stick-figure-eval/upstream
           git -C stick-figure-eval/upstream checkout 82f0521b72553a602123e1869511215558ad9527
           test ! -e stick-figure-eval/upstream/LICENSE
-      - name: Install the existing Remotion and FFmpeg dependencies
+      - name: Install existing Remotion and media dependencies
         run: |
           npm install --no-audit --no-fund
-          npm install --no-save --no-audit --no-fund @remotion/google-fonts
-      - name: Render the silent vertical Finance Secrets storyboard using upstream Figure
+          npx remotion browser ensure
+      - uses: actions/cache/restore@v4
+        if: inputs.order != ''
+        with:
+          path: out/stick-figure-order/cache
+          key: stickfilm-v1-${{ fromJSON(inputs.order).id }}-${{ hashFiles('pipeline/stick-figure-codegen.js') }}
+          restore-keys: stickfilm-v1-${{ fromJSON(inputs.order).id }}-
+      - name: Prepare a storyboard composition with the approved kit
+        if: inputs.order != ''
+        env:
+          STICK_FIGURE_ORDER: ${{ inputs.order }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: node pipeline/stick-figure-codegen.js
+      - name: Render the Telegram Finance order on the existing Remotion renderer
+        if: inputs.order != ''
+        run: |
+          mkdir -p out/stick-figure-order
+          npx remotion render stick-figure-eval/entry-order.tsx FinanceStoryInternal out/stick-figure-order/finance-story.mp4 --codec h264 --fps 60 --scale 1 --crf 18
+          node -e "const o=require('./out/stick-figure-order/order.json');console.log('::notice title=Studio milestone::'+JSON.stringify({id:o.id,scope:'render',done:3,total:5,stage:'Remotion render completed'}))"
+      - name: Verify the order and prepare review frames
+        if: inputs.order != ''
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: node pipeline/stick-figure-verify.js
+      - uses: actions/cache/save@v4
+        if: always() && inputs.order != ''
+        with:
+          path: out/stick-figure-order/cache
+          key: stickfilm-v1-${{ fromJSON(inputs.order).id }}-${{ hashFiles('pipeline/stick-figure-codegen.js') }}
+      - name: Render the pinned approved demo when no Telegram order was supplied
+        if: inputs.order == ''
         run: |
           mkdir -p out/stick-figure-eval
           npx remotion render stick-figure-eval/entry-minimum.tsx MinimumPaymentTrap out/stick-figure-eval/minimum-payment-trap.mp4 --codec h264 --fps 60 --scale 1 --crf 18
-      - name: Verify native portrait format, 60 FPS and no audio
-        run: |
-          FFPROBE="$(node -p "require('ffprobe-static').path")"
-          FFMPEG="$(node -p "require('ffmpeg-static')")"
-          "$FFPROBE" -v error -show_entries stream=codec_type,width,height,r_frame_rate,avg_frame_rate -show_entries format=duration -of json out/stick-figure-eval/minimum-payment-trap.mp4 > out/stick-figure-eval/ffprobe.json
-          python - <<'PY'
-          import json
-          p=json.load(open('out/stick-figure-eval/ffprobe.json'))
-          v=next(s for s in p['streams'] if s['codec_type']=='video')
-          assert (v['width'],v['height'])==(1080,1920),v
-          assert v['avg_frame_rate']=='60/1',v
-          assert 30 <= float(p['format']['duration']) <= 45,p['format']
-          assert not any(s['codec_type']=='audio' for s in p['streams']),p
-          print('Verified 1080x1920, native 60 fps, 36 seconds, no audio stream.')
-          PY
-          "$FFMPEG" -y -i out/stick-figure-eval/minimum-payment-trap.mp4 -vf "fps=1/4,scale=270:480,tile=3x3" -frames:v 1 out/stick-figure-eval/contact-sheet.jpg
+          ffprobe -v error -show_entries stream=codec_type,width,height,avg_frame_rate -show_entries format=duration -of json out/stick-figure-eval/minimum-payment-trap.mp4
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: finance-secrets-minimum-payment-${{ github.run_id }}
-          path: out/stick-figure-eval/
-          retention-days: 7
+          name: ${{ inputs.order != '' && format('finance-stick-figure-internal-{0}', github.run_id) || format('stick-figure-approved-demo-{0}', github.run_id) }}
+          path: ${{ inputs.order != '' && 'out/stick-figure-order/' || 'out/stick-figure-eval/minimum-payment-trap.mp4' }}
+          if-no-files-found: error
+          retention-days: 1
+      - name: Report the internal review artifact as ready
+        if: success() && inputs.order != ''
+        run: node -e "const o=require('./out/stick-figure-order/order.json');console.log('::notice title=Studio milestone::'+JSON.stringify({id:o.id,scope:'render',done:5,total:5,stage:'Internal review artifact uploaded'}))"

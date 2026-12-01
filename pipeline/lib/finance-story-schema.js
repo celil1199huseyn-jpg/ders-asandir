@@ -14,11 +14,11 @@ export function validateFinanceStoryboard(input,{preview=false}={}){
  if(!input||input.version!==2)fail('version 2 is required');
  if(!text(input.topic,220)||!text(input.title,100)||!text(input.takeaway,260))fail('topic, title, or takeaway is missing');
  const narrative=input.narrative||{};for(const k of ['actorGoal','problem','cause','change','result','finalImage'])if(!text(narrative[k],240))fail('narrative.'+k+' is required');
- if(!num(input.durationSeconds,preview?6:10,preview?15:22))fail('duration out of range');
+ if(!num(input.durationSeconds,preview?6:30,preview?15:45))fail('duration out of range');
  if(!Array.isArray(input.locations)||input.locations.length<1||input.locations.length>4)fail('one to four locations required');
  if(!Array.isArray(input.actors)||input.actors.length<1||input.actors.length>3)fail('one to three actors required');
  if(!Array.isArray(input.props)||input.props.length<2||input.props.length>24)fail('two to twenty-four props required');
- if(!Array.isArray(input.beats)||input.beats.length<4||input.beats.length>10)fail('four to ten beats required');
+ if(!Array.isArray(input.beats)||input.beats.length<(preview?4:6)||input.beats.length>10)fail(preview?'four to ten beats required':'six to ten beats required for a complete causal story');
  const locations=new Map(),actors=new Map(),props=new Map(),beats=new Map();
  for(const x of input.locations){if(!safeId(x.id)||locations.has(x.id)||!LOCATIONS.has(x.kind)||!text(x.label,24))fail('invalid location');locations.set(x.id,x);}
  for(const x of input.actors){if(!safeId(x.id)||actors.has(x.id)||!num(x.x,-.42,.42)||!num(x.y,.45,.82)||!num(x.height,.22,.38)||!EMOTIONS.has(x.emotion||'neutral'))fail('invalid actor');actors.set(x.id,x);}
@@ -39,7 +39,9 @@ export function validateFinanceStoryboard(input,{preview=false}={}){
  }
  let seconds=0;const verbs=new Set();let interactions=0;
  for(const b of input.beats){
-  if(!safeId(b.id)||beats.has(b.id)||!locations.has(b.location)||!num(b.seconds,.45,5.5)||!SHOTS.has(b.shot)||!(actors.has(b.focus)||props.has(b.focus))||!text(b.intent,180)||!text(b.cause,180)||!text(b.effect,180)||!Array.isArray(b.actions)||b.actions.length<1||b.actions.length>6)fail('invalid beat focus, purpose, timing, camera, or causal link');
+  const c=b.clarity||{};
+  const clarityMissing=!preview&&(!text(c.viewerUnderstands,180)||!text(c.visibleCause,180)||!text(c.actorGoalVisible,180)||!text(c.continuity,180)||!Array.isArray(c.unexplainedDetails)||c.unexplainedDetails.length>8||c.unexplainedDetails.some(x=>!text(x,140)));
+  if(!safeId(b.id)||beats.has(b.id)||!locations.has(b.location)||!num(b.seconds,.45,5.5)||!SHOTS.has(b.shot)||!(actors.has(b.focus)||props.has(b.focus))||!text(b.intent,180)||!text(b.cause,180)||!text(b.effect,180)||clarityMissing||!Array.isArray(b.actions)||b.actions.length<1||b.actions.length>6)fail('beat must explain purpose, visible cause, actor goal, continuity, and unresolved details');
   seconds+=b.seconds;beats.set(b.id,b);
   for(const a of b.actions){if(!ACTIONS.has(a.verb))fail('unauthorized action: '+a.verb);verbs.add(a.verb);if(a.actor&&!actors.has(a.actor))fail('unknown actor: '+a.actor);if(a.target&&!props.has(a.target)&&!actors.has(a.target))fail('unknown target: '+a.target);if(a.verb==='react'&&!EMOTIONS.has(a.emotion))fail('invalid emotion');if(['reach','take','carry','place','pay','tap','hand_over','inspect','press','open','close'].includes(a.verb)){interactions++;if(!a.actor||!a.target)fail('interaction has no target: '+a.verb);}if(a.to&&(!Array.isArray(a.to)||a.to.length!==2||!num(a.to[0],-.46,.46)||!num(a.to[1],.45,.82)))fail('invalid movement target');if(a.amount!=null&&!num(a.amount,0,1e7))fail('invalid action amount');}
  }
