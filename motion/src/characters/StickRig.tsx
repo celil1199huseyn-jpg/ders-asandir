@@ -2,6 +2,7 @@ import {Circle, Line, Node, Polygon} from '@motion-canvas/2d';
 import {createRef} from '@motion-canvas/core';
 
 export type Vec = [number, number];
+let nextRigId = 0;
 export type StickPose = {
   x?: number; y?: number; phase?: number; lean?: number; crouch?: number;
   leftHand?: Vec; rightHand?: Vec; leftFoot?: Vec; rightFoot?: Vec;
@@ -22,8 +23,9 @@ export function solveTwoBone(root: Vec, target: Vec, upper: number, lower: numbe
 
 /** Reusable expressive 2D rig: jointed limbs, analytic IK, planted-foot walk, head follow-through. */
 export function createStickRig(parent: Node, x: number, y: number, color: string) {
+  const rigId = `rig-${++nextRigId}`;
   const root=createRef<Node>();
-  const body=createRef<Polygon>(); const head=createRef<Circle>();
+  const body=createRef<Line>(); const head=createRef<Circle>();
   const eyeL=createRef<Circle>(), eyeR=createRef<Circle>(), mouth=createRef<Line>();
   const bones=Array.from({length:8},()=>createRef<Line>());
   const joints=Array.from({length:8},()=>createRef<Circle>());
@@ -31,14 +33,14 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
   const shoes=Array.from({length:2},()=>createRef<Polygon>());
   const glow=color;
   parent.add(<Node ref={root} x={x} y={y}>
-    <Polygon ref={body} points={[[-29,-66],[29,-66],[35,-3],[22,20],[-22,20],[-35,-3]]} fill="#17232e" stroke={color} lineWidth={5} shadowColor={glow} shadowBlur={21}/>
+    <Line ref={body} closed points={[[-29,-66],[29,-66],[35,-3],[22,20],[-22,20],[-35,-3]]} fill="#17232e" stroke={color} lineWidth={5} shadowColor={glow} shadowBlur={21}/>
     <Circle ref={head} x={0} y={-116} width={72} height={82} fill="#101a24" stroke={color} lineWidth={6} shadowColor={glow} shadowBlur={22}/>
     <Circle ref={eyeL} x={-14} y={-121} size={7} fill="#fff4dd"/><Circle ref={eyeR} x={14} y={-121} size={7} fill="#fff4dd"/>
     <Line ref={mouth} points={[[-9,-105],[0,-102],[9,-105]]} stroke="#fff4dd" lineWidth={3} lineCap="round"/>
-    {bones.map((b,i)=><Line key={`bone-${i}`} ref={b} points={[[0,0],[0,1]]} stroke={color} lineWidth={i<4?13:17} lineCap="round" lineJoin="round" shadowColor={glow} shadowBlur={i<4?13:16}/>) }
-    {joints.map((j,i)=><Circle key={`joint-${i}`} ref={j} size={i<4?17:19} fill={color} stroke="#101a24" lineWidth={3}/>) }
-    {hands.map((h,i)=><Circle key={`hand-${i}`} ref={h} size={21} fill="#ffd9bd" stroke={color} lineWidth={3} shadowColor={glow} shadowBlur={10}/>) }
-    {shoes.map((s,i)=><Polygon key={`shoe-${i}`} ref={s} points={[[0,0],[28,3],[34,12],[4,13],[-5,8]]} fill="#182631" stroke={color} lineWidth={4} shadowColor={glow} shadowBlur={8}/>) }
+    {bones.map((b,i)=><Line key={`${rigId}-bone-${i}`} ref={b} points={[[0,0],[0,1]]} stroke={color} lineWidth={i<4?13:17} lineCap="round" lineJoin="round" shadowColor={glow} shadowBlur={i<4?13:16}/>) }
+    {joints.map((j,i)=><Circle key={`${rigId}-joint-${i}`} ref={j} size={i<4?17:19} fill={color} stroke="#101a24" lineWidth={3}/>) }
+    {hands.map((h,i)=><Circle key={`${rigId}-hand-${i}`} ref={h} size={21} fill="#ffd9bd" stroke={color} lineWidth={3} shadowColor={glow} shadowBlur={10}/>) }
+    {shoes.map((s,i)=><Polygon key={`${rigId}-shoe-${i}`} ref={s} points={[[0,0],[28,3],[34,12],[4,13],[-5,8]]} fill="#182631" stroke={color} lineWidth={4} shadowColor={glow} shadowBlur={8}/>) }
   </Node>);
   const actor={
     root,

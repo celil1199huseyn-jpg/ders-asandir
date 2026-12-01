@@ -9,6 +9,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const out=path.resolve(process.env.ANIMATION_OUT_DIR||'out/animation-proof');
 const width=Number(process.env.ANIMATION_WIDTH||1920), height=Number(process.env.ANIMATION_HEIGHT||1080);
 const quality=process.env.ANIMATION_QUALITY||'preview';
+const fps=quality==='final'?60:30;
 const progress=(pct,stage,success,remaining)=>console.log(`\n================================\nTAMAMLANIB: ${pct}%\nQALIB: ${100-pct}%\nCARİ MƏRHƏLƏ: ${stage}\nUĞURLU TESTLƏR: ${success}\nQALAN TAPŞIRIQLAR: ${remaining}\n================================\n`);
 const run=(cmd,args,options={})=>new Promise((resolve,reject)=>{
   const p=spawn(cmd,args,{cwd:root,stdio:'inherit',...options});
@@ -22,12 +23,12 @@ async function videos(dir){
 async function renderMotion(story){
   const motionRoot=path.join(root,'motion');
   await rm(path.join(motionRoot,'output'),{recursive:true,force:true});
-  await run(process.execPath,[path.join(motionRoot,'render-headless.js')],{cwd:motionRoot,env:{...process.env,MOTION_CANVAS_STORY:story,MOTION_WIDTH:String(width),MOTION_HEIGHT:String(height)}});
+  await run(process.execPath,[path.join(motionRoot,'render-headless.js')],{cwd:motionRoot,env:{...process.env,MOTION_CANVAS_STORY:story,MOTION_WIDTH:String(width),MOTION_HEIGHT:String(height),MOTION_FPS:String(fps)}});
   const files=await videos(path.join(motionRoot,'output'));
   if(!files.length) throw new Error(`Motion Canvas did not render ${story}`);
   const media=await probeMedia(files[0]);
   const stream=media.streams?.find(s=>s.codec_type==='video');
-  if(!stream||!/^60\/1$/.test(stream.avg_frame_rate||'')) throw new Error(`${story}: expected native 60 fps, got ${stream?.avg_frame_rate}`);
+  if(!stream||stream.avg_frame_rate!==`${fps}/1`) throw new Error(`${story}: expected native ${fps} fps, got ${stream?.avg_frame_rate}`);
   return files[0];
 }
 async function makeFinance(){
@@ -43,7 +44,7 @@ async function makeLesson(){
   const motion=await renderMotion('physics-proof');
   const manimDir=path.join(out,'manim-action-reaction'); await mkdir(manimDir,{recursive:true});
   const qualityFlag=quality==='final'?'-qh':'-qm';
-  await run(process.env.PYTHON||'python',['-m','manim',qualityFlag,'-r',`${width},${height}`,'--fps','60','--disable_caching','--media_dir',manimDir,'manim/action_reaction.py','ActionReaction']);
+  await run(process.env.PYTHON||'python',['-m','manim',qualityFlag,'-r',`${width},${height}`,'--fps',String(fps),'--disable_caching','--media_dir',manimDir,'manim/action_reaction.py','ActionReaction']);
   const parts=await videos(manimDir); if(!parts.length) throw new Error('Manim did not render its force visualization');
   const silent=path.join(out,'ders-asandir-action-reaction-silent.mp4');
   const manimScale=Math.round(width*.5);
@@ -56,8 +57,8 @@ async function makeLesson(){
   let final=silent;
   if(process.env.ANIMATION_TTS==='edge'){
     const lines=[
-      {text:'Divara itələdikdə, sən də əlinlə divara qüvvə verirsən.',start:0.25},
-      {text:'Divar da sənə eyni böyüklükdə, əks istiqamətdə qüvvə verir. Taxta geri sürüşür.',start:4.85},
+      {text: "Divara itələdikdə, sən də əlinlə divara qüvvə verirsən.", start: 0.25},
+      {text: "Divar da sənə eyni böyüklükdə, əks istiqamətdə qüvvə verir. Taxta geri sürüşür.", start: 4.85},
     ];
     const inputs=[];
     for(let i=0;i<lines.length;i++){const file=path.join(out,`physics-teacher-${i+1}.mp3`); const provider=await synthesize(lines[i].text,file,{voice:'az-AZ-BabekNeural',rate:'-6%'}); inputs.push({file,start:lines[i].start}); console.log(`Teacher speech ${i+1}/${lines.length}: ${provider}`);}
@@ -69,7 +70,7 @@ async function makeLesson(){
     await ffmpeg(args); await rm(silent,{force:true});
   }
   const media=await probeMedia(final); const v=media.streams.find(s=>s.codec_type==='video'); const a=media.streams.find(s=>s.codec_type==='audio');
-  if(!v||v.width!==width||v.height!==height||v.avg_frame_rate!=='60/1') throw new Error(`Lesson video technical gate failed ${v?.width}x${v?.height}@${v?.avg_frame_rate}`);
+  if(!v||v.width!==width||v.height!==height||v.avg_frame_rate!==`${fps}/1`) throw new Error(`Lesson video technical gate failed ${v?.width}x${v?.height}@${v?.avg_frame_rate}`);
   if(process.env.ANIMATION_TTS==='edge'&&(!a||Math.abs(Number(a.duration)-duration)>.08)) throw new Error(`Lesson narration track mismatch (${a?.duration}s audio vs ${duration}s picture)`);
   await ffmpeg(['-i',final,'-f','null','-']);
   const sheet=path.join(out,'ders-asandir-motion-contact-sheet.jpg');

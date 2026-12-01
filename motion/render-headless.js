@@ -32,19 +32,22 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const pageErrors = [];
   page.on('pageerror', (e) => { pageErrors.push(e.message); console.error(`[motion-page] ${e.message}`); });
+  page.on('console', (m) => { if (m.type() === 'error') console.error(`[motion-console] ${m.text().slice(0, 500)}`); });
   await page.goto('http://127.0.0.1:9000/', { waitUntil: 'networkidle', timeout: 120000 });
   await page.screenshot({ path: path.join(root, 'editor-start.png') });
   const width = Number(process.env.MOTION_WIDTH) || 1920;
   const height = Number(process.env.MOTION_HEIGHT) || 1080;
   const selects = page.locator('select');
-  await selects.nth(0).selectOption('1'); // preview: 60 FPS
-  await selects.nth(2).selectOption('1'); // render: 60 FPS (native frames, no interpolation)
+  const fps = Number(process.env.MOTION_FPS) || 60;
+  const fpsOption = fps >= 60 ? '1' : '0';
+  await selects.nth(0).selectOption(fpsOption);
+  await selects.nth(2).selectOption(fpsOption); // native sampling; no frame interpolation
   await selects.nth(5).selectOption('1'); // Motion Canvas FFmpeg video exporter
   const dimensions = page.locator('input[type="number"]');
   await dimensions.nth(2).fill(String(width));
   await dimensions.nth(3).fill(String(height));
   await page.waitForTimeout(1500);
-  console.log(`Motion Canvas configured: ${width}x${height} at native 60 FPS`);
+  console.log(`Motion Canvas configured: ${width}x${height} at native ${fps} FPS`);
   // The Motion Canvas UI exposes this as a button inside a shadow component;
   // getByText() cannot traverse that component, but its accessible role can.
   const render = page.getByRole('button', { name: 'RENDER' }).first();
@@ -52,10 +55,12 @@ try {
   if (pageErrors.length) throw new Error(`Motion Canvas scene failed before render: ${pageErrors.join('; ')}`);
   await render.click();
   const deadline = Date.now() + 420000;
+  let nextReport = Date.now() + 30000;
   let mp4;
   let lastSize = 0;
   let stableSamples = 0;
   while (Date.now() < deadline) {
+    if (pageErrors.length) throw new Error(`Motion Canvas runtime failed: ${pageErrors.join('; ')}`);
     const files = await readdir(output, { recursive: true });
     const relative = files.find((file) => String(file).toLowerCase().endsWith('.mp4'));
     if (relative) {
@@ -66,6 +71,12 @@ try {
         lastSize = currentSize;
         if (stableSamples >= 2 && await ffprobe(candidate)) { mp4 = candidate; break; }
       }
+    }
+    if (Date.now() >= nextReport) {
+      const body = await page.locator('body').innerText().catch(() => '');
+      const state = body.split('\n').filter((line) => /render|export|progress|error|cancel|%/i.test(line)).slice(-8).join(' | ');
+      console.log(`[motion-progress] ${state || 'export active; waiting for video file'}`);
+      nextReport = Date.now() + 30000;
     }
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }

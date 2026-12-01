@@ -8,7 +8,7 @@ config.background_color = "#07111c"
 class ActionReaction(Scene):
     """A compact Manim insert for the matching character push/recoil scene."""
     def construct(self):
-        formula = Text("F₁ = −F₂", font="DejaVu Sans", font_size=46, color=WHITE)
+        formula = Text("F? = ?F?", font="DejaVu Sans", font_size=46, color=WHITE)
         formula.to_edge(UP, buff=0.55)
         self.play(FadeIn(formula, shift=0.15 * DOWN), run_time=0.38, rate_func=smooth)
 

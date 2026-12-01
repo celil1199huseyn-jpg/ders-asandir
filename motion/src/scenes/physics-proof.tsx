@@ -7,11 +7,12 @@ export default makeScene2D(function* (view){
   view.fill(INK);
   const cam=createRef<Node>(), board=createRef<Node>(), wall=createRef<Rect>(), contact=createRef<Circle>();
   view.add(<Node ref={cam}/>);
+  const stageScale=view.width()/1920; cam().scale(stageScale);
   cam().add(<>
     <Rect width={2200} height={1200} fill={INK}/>
     <Circle x={-430} y={-260} size={900} fill="#173249" opacity={.36} shadowColor="#4dbbe9" shadowBlur={180}/>
     <Circle x={380} y={-280} size={760} fill="#563d24" opacity={.25} shadowColor={GOLD} shadowBlur={140}/>
-    {Array.from({length:14},(_,i)=><Rect key={i} x={-890+i*137} y={-80} width={86} height={235} fill="#101e29" stroke="#1a3140" lineWidth={3}/>) }
+    {Array.from({length:14},(_,i)=><Rect key={`physics-window-${i}`} x={-890+i*137} y={-80} width={86} height={235} fill="#101e29" stroke="#1a3140" lineWidth={3}/>) }
     <Polygon points={[[-960,330],[960,330],[960,650],[-960,650]]} fill="#131f29" stroke="#3e5663" lineWidth={6}/>
     <Line points={[[-960,335],[960,335]]} stroke="#91a2a8" lineWidth={7}/>
     <Rect ref={wall} x={60} y={110} width={92} height={445} radius={12} fill="#1a2833" stroke="#72a0b6" lineWidth={8} shadowColor={CYAN} shadowBlur={27}/>
@@ -34,10 +35,10 @@ export default makeScene2D(function* (view){
   yield* waitFor(.75);
   // When the effort releases, the board rolls backward and the body follows with inertia.
   yield* all(tween(1.45,t=>student.pose({x:-50-250*smooth(t),y:230-20*Math.sin(Math.PI*t),phase:t*5,lean:-6+20*Math.exp(-t*4),leftHand:[72,-26+26*smooth(t)],rightHand:[84,-43+36*smooth(t)],squash:-.16*Math.sin(Math.PI*t)})),board().position([-330,304],1.45),cam().position([-145,0],1.45),wall().position([60,110],1.1),contact().opacity(0,.4));
-  yield* all(tween(.7,t=>student.pose({x:-300+24*smooth(t),y:230,phase:0,lean:-10*(1-smooth(t)),leftHand:[-35,-10],rightHand:[62,-25]})),board().position([-330,304],.7),cam().scale(1.04,.7));
+  yield* all(tween(.7,t=>student.pose({x:-300+24*smooth(t),y:230,phase:0,lean:-10*(1-smooth(t)),leftHand:[-35,-10],rightHand:[62,-25]})),board().position([-330,304],.7),cam().scale(stageScale*1.04,.7));
   // The student returns to the contact point, anticipates, then tests the force once more.
   yield* all(tween(1.15,t=>student.pose({x:-276-226*smooth(t),y:230,phase:t*7,lean:5})),board().position([-80,304],1.15),cam().position([-15,0],1.15));
-  yield* all(tween(.75,t=>student.pose({x:-50,y:230,phase:0,lean:14*smooth(t),crouch:.25*smooth(t),leftHand:[64,-31],rightHand:[64,-48]})),cam().scale(1,.75));
+  yield* all(tween(.75,t=>student.pose({x:-50,y:230,phase:0,lean:14*smooth(t),crouch:.25*smooth(t),leftHand:[64,-31],rightHand:[64,-48]})),cam().scale(stageScale,.75));
   yield* all(tween(.95,t=>student.pose({x:-50-95*smooth(t),y:230-7*Math.sin(Math.PI*t),phase:t*3,lean:8*(1-smooth(t)),crouch:.12*(1-smooth(t)),leftHand:[64-20*smooth(t),-31+20*smooth(t)],rightHand:[64-18*smooth(t),-48+20*smooth(t)]})),board().position([-175,304],.95),cam().position([-95,0],.95));
   yield* all(tween(.75,t=>student.pose({x:-145+5*smooth(t),y:230,phase:0,lean:0})),board().position([-175,304],.75));
   yield* waitFor(2.7);
