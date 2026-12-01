@@ -7,7 +7,8 @@ export default makeScene2D(function* (view){
   view.fill(INK);
   const cam=createRef<Node>(), board=createRef<Node>(), wall=createRef<Rect>(), contact=createRef<Circle>();
   view.add(<Node ref={cam}/>);
-  const stageScale=view.width()/1920; cam().scale(stageScale);
+  const portrait=view.height()>view.width();
+  const stageScale=portrait?view.height()/1080:view.width()/1920; cam().scale(stageScale);
   cam().add(<>
     <Rect width={2200} height={1200} fill={INK}/>
     <Circle x={-430} y={-260} size={900} fill="#173249" opacity={.36} shadowColor="#4dbbe9" shadowBlur={180}/>
@@ -28,18 +29,18 @@ export default makeScene2D(function* (view){
   const student=createStickRig(cam(),-50,230,GOLD); student.pose({phase:0});
 
   // Discovery: eyes and head lead, the weight prepares before the hands make contact.
-  yield* all(tween(.8,t=>student.pose({x:-50,y:230,phase:0,lean:11*smooth(t),rightHand:[45,-40],leftHand:[40,-25]})),cam().position([-15,0],.8));
+  yield* all(tween(.8,t=>student.pose({x:-50,y:230,phase:0,lean:11*smooth(t),rightHand:[45,-40],leftHand:[40,-25]})),cam().position([-15,portrait?-180:0],.8));
   yield* all(tween(.65,t=>student.pose({x:-50,y:230,phase:0,lean:20*smooth(t),crouch:.45*smooth(t),rightHand:[64,-48],leftHand:[64,-30],squash:-.22*smooth(t)})),contact().opacity(.75,.22));
   // Contact and equal opposite response; feet stay planted while the torso compresses.
   yield* all(tween(1.0,t=>student.pose({x:-50,y:230,phase:0,lean:24-16*smooth(t),crouch:.48, rightHand:[64,-52],leftHand:[64,-28],squash:-.3*Math.sin(Math.PI*t)})),wall().position([60,110],1),contact().size(100,.6),contact().opacity(.22,.6));
   yield* waitFor(.75);
   // When the effort releases, the board rolls backward and the body follows with inertia.
-  yield* all(tween(1.45,t=>student.pose({x:-50-250*smooth(t),y:230-20*Math.sin(Math.PI*t),phase:t*5,lean:-6+20*Math.exp(-t*4),leftHand:[72,-26+26*smooth(t)],rightHand:[84,-43+36*smooth(t)],squash:-.16*Math.sin(Math.PI*t)})),board().position([-330,304],1.45),cam().position([-145,0],1.45),wall().position([60,110],1.1),contact().opacity(0,.4));
+  yield* all(tween(1.45,t=>student.pose({x:-50-250*smooth(t),y:230-20*Math.sin(Math.PI*t),phase:0,lean:-6+20*Math.exp(-t*4),leftHand:[72,-26+26*smooth(t)],rightHand:[84,-43+36*smooth(t)],squash:-.16*Math.sin(Math.PI*t)})),board().position([-330,304],1.45),cam().position([portrait?190:-145,portrait?-180:0],1.45),wall().position([60,110],1.1),contact().opacity(0,.4));
   yield* all(tween(.7,t=>student.pose({x:-300+24*smooth(t),y:230,phase:0,lean:-10*(1-smooth(t)),leftHand:[-35,-10],rightHand:[62,-25]})),board().position([-330,304],.7),cam().scale(stageScale*1.04,.7));
   // The student returns to the contact point, anticipates, then tests the force once more.
-  yield* all(tween(1.15,t=>student.pose({x:-276-226*smooth(t),y:230,phase:t*7,lean:5})),board().position([-80,304],1.15),cam().position([-15,0],1.15));
+  yield* all(tween(1.15,t=>student.pose({x:-276+226*smooth(t),y:230,phase:t*7,lean:5})),board().position([-80,304],1.15),cam().position([-15,portrait?-180:0],1.15));
   yield* all(tween(.75,t=>student.pose({x:-50,y:230,phase:0,lean:14*smooth(t),crouch:.25*smooth(t),leftHand:[64,-31],rightHand:[64,-48]})),cam().scale(stageScale,.75));
-  yield* all(tween(.95,t=>student.pose({x:-50-95*smooth(t),y:230-7*Math.sin(Math.PI*t),phase:t*3,lean:8*(1-smooth(t)),crouch:.12*(1-smooth(t)),leftHand:[64-20*smooth(t),-31+20*smooth(t)],rightHand:[64-18*smooth(t),-48+20*smooth(t)]})),board().position([-175,304],.95),cam().position([-95,0],.95));
+  yield* all(tween(.95,t=>student.pose({x:-50-95*smooth(t),y:230-7*Math.sin(Math.PI*t),phase:0,lean:8*(1-smooth(t)),crouch:.12*(1-smooth(t)),leftHand:[64-20*smooth(t),-31+20*smooth(t)],rightHand:[64-18*smooth(t),-48+20*smooth(t)]})),board().position([-175,304],.95),cam().position([portrait?70:-95,portrait?-180:0],.95));
   yield* all(tween(.75,t=>student.pose({x:-145+5*smooth(t),y:230,phase:0,lean:0})),board().position([-175,304],.75));
   yield* waitFor(2.7);
 });
