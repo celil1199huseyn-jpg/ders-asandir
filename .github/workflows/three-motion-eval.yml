@@ -11,7 +11,7 @@ permissions:
 jobs:
   evaluate:
     if: github.ref == 'refs/heads/chatgpt/write-access-test'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
       run:
