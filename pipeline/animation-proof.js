@@ -88,7 +88,7 @@ async function main(){
   progress(72,'Motion Canvas + Manim dərs səhnəsi render edildi','finance mute + lesson native 60 fps; video/audio ölçüləri yoxlanır','faktiki kadr kontakt vərəqi və yaradıcı review');
   const sheet=path.join(out,'finance-story-contact-sheet.jpg');
   await ffmpeg(['-i',finance,'-vf','fps=1/2,scale=480:-1,tile=4x3','-frames:v','1','-q:v','3',sheet]);
-  const report={quality,width,height,fps:60,nativeNoInterpolation:true,finance,lesson,financeContactSheet:sheet,lessonContactSheet:path.join(out,'ders-asandir-motion-contact-sheet.jpg'),youtubePublished:false,geminiCalls:0};
+  const report={quality,width,height,fps,nativeNoInterpolation:true,finance,lesson,financeContactSheet:sheet,lessonContactSheet:path.join(out,'ders-asandir-motion-contact-sheet.jpg'),youtubePublished:false,geminiCalls:0};
   await writeFile(path.join(out,'animation-proof-report.json'),JSON.stringify(report,null,2));
   progress(90,'render tamam; yaradıcı QA üçün kadrlar hazırdır','iki native 60 fps video; finance səssiz; dərs TTS track-duration gate','storyboard ilə hərəkət ardıcıllığının vizual qiymətləndirilməsi');
   console.log(`FINANCE_PROOF_MP4=${finance}\nLESSON_PROOF_MP4=${lesson}\nANIMATION_CONTACT_SHEET=${sheet}`);

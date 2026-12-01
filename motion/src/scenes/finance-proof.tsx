@@ -84,6 +84,6 @@ export default makeScene2D(function* (view){
   yield* all(tween(.55,t=>{const q=smooth(t); spent.forEach((c,i)=>{c().position([740+i*28,282+(i%2)*8]);c().opacity(1-q);});}),wheel().scale(1,.45),patch().opacity(0,.35),wrench().rotation(-12,.4));
   hero.pose({x:510,y:230,phase:0,leftHand:[-75,-25],rightHand:[65,-30]});
   yield* relief.root().opacity(1,.3);
-  yield* all(tween(1.1,t=>hero.pose({x:510+150*smooth(t),y:155,crouch:.45,phase:t*9,lean:2,leftHand:[82,-34],rightHand:[114,-46]})),bike().position([485+150,250],1.1),cam().position([120,0],1.1),cam().scale(stageScale*.94,1.1));
+  yield* all(tween(1.1,t=>hero.pose({x:510+150*smooth(t),y:155,crouch:.45,phase:t*9,lean:2,leftHand:[82,-34],rightHand:[114,-46]})),bike().position([485+150,250],1.1),cam().position([-660*stageScale,0],1.1),cam().scale(stageScale*.94,1.1));
   yield* waitFor(.55);
 });
