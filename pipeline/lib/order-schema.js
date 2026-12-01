@@ -3,7 +3,7 @@ export function validateOrder(value){
  if(!value||typeof value!=='object'||!/^job-[a-zA-Z0-9-]{6,80}$/.test(value.id)||!['finance','lesson'].includes(value.kind))throw new Error('Invalid studio order');
  if(value.kind==='lesson'&&(!['Riyaziyyat','Fizika','Kimya'].includes(value.subject)||!Number.isInteger(value.grade)||value.grade<1||value.grade>12||!Number.isInteger(value.index)||value.index<0||value.index>10000))throw new Error('Invalid lesson coordinates');
  if(typeof(value.topic||'')!=='string'||(value.topic||'').length>300)throw new Error('Invalid topic');
- return {id:value.id,kind:value.kind,topic:value.topic||'',subject:value.subject,grade:value.grade,index:value.index,feedback:String(value.feedback||'').slice(0,1500),parent:String(value.parent||'').slice(0,80)};
+ return {id:value.id,kind:value.kind,topic:value.topic||'',subject:value.subject,grade:value.grade,index:value.index,test:value.test===true,feedback:String(value.feedback||'').slice(0,1500),parent:String(value.parent||'').slice(0,80)};
 }
 export function authoredLesson(order){
  if(order.subject!=='Riyaziyyat'||order.grade!==5||order.index!==0)throw new Error('Bu dərs üçün yoxlanmış Motion Canvas + Manim səhnə planı hələ yoxdur. Köhnə renderer işə salınmayacaq.');

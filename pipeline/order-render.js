@@ -21,6 +21,7 @@ async function cover(name,kind){
 const files=[];
 async function save(name,raw,kind,meta){
  const destination=path.join(out,name+'.mp4');await copyFile(raw,destination);
+ meta.topicInfo.testOrder=order.test;
  const media=await probeMedia(destination);const technical=assertProductionMedia(media,kind);
  await ffmpeg(['-i',destination,'-f','null','-']);
  await cover(name,order.kind);await writeFile(path.join(out,name+'.json'),JSON.stringify({...meta,engineVersion:ENGINE_VERSION,technical,creativeAccepted:false,orderId:order.id},null,2));
