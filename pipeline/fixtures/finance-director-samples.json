@@ -41,7 +41,7 @@
       "locations": [{"id":"home","kind":"home","label":"HOME"}],
       "actors": [{"id":"hero","x":-0.26,"y":0.78,"height":0.3,"emotion":"neutral"}],
       "props": [
-        {"id":"table","kind":"custom","x":0.28,"y":0.72,"width":0.22,"height":0.12,"components":[{"shape":"rect","x":0,"y":0,"width":0.9,"height":0.25,"color":"#41606b"},{"shape":"rect","x":0,"y":0.43,"width":0.12,"height":0.62,"color":"#28424c"}]},
+        {"id":"table","kind":"custom","x":0.28,"y":0.72,"width":0.22,"height":0.12,"sizeMeters":{"widthM":1.2,"heightM":0.75},"components":[{"shape":"rect","x":0,"y":0,"width":0.9,"height":0.25,"color":"#41606b"},{"shape":"rect","x":0,"y":0.43,"width":0.12,"height":0.62,"color":"#28424c"}]},
         {"id":"phone","kind":"phone","x":0.13,"y":0.64,"width":0.11,"height":0.18,"label":"TRANSFER","display":"$500","displaySequence":["VERIFY","CANCELED"]},
         {"id":"wallet","kind":"wallet","x":-0.28,"y":0.7,"width":0.12,"height":0.08,"label":"WALLET","display":"$800.00"},
         {"id":"bank_card","kind":"bank_card","x":-0.12,"y":0.69,"width":0.1,"height":0.07,"label":"BANK"},
@@ -69,8 +69,8 @@
       "locations": [{"id":"office","kind":"office","label":"OFFICE"},{"id":"market","kind":"exchange","label":"MARKET"}],
       "actors": [{"id":"hero","x":-0.32,"y":0.78,"height":0.3,"emotion":"confident"}],
       "props": [
-        {"id":"stock","kind":"custom","x":-0.2,"y":0.6,"width":0.12,"height":0.15,"label":"STOCK","components":[{"shape":"rect","x":0,"y":0,"width":0.65,"height":0.75,"color":"#245a68"},{"shape":"line","x":-0.3,"y":0.2,"width":0.6,"height":-0.55,"color":"#ffc861","stroke":0.06}]},
-        {"id":"single_asset","kind":"custom","x":-0.4,"y":0.54,"width":0.1,"height":0.15,"label":"SINGLE","account":"single","components":[{"shape":"rect","x":0,"y":0,"width":0.65,"height":0.75,"color":"#5b3541"},{"shape":"line","x":-0.3,"y":0.2,"width":0.6,"height":-0.55,"color":"#ff7b74","stroke":0.06}]},
+        {"id":"stock","kind":"custom","x":-0.2,"y":0.6,"width":0.12,"height":0.15,"sizeMeters":{"widthM":0.22,"heightM":0.3},"label":"STOCK","components":[{"shape":"rect","x":0,"y":0,"width":0.65,"height":0.75,"color":"#245a68"},{"shape":"line","x":-0.3,"y":0.2,"width":0.6,"height":-0.55,"color":"#ffc861","stroke":0.06}]},
+        {"id":"single_asset","kind":"custom","x":-0.4,"y":0.54,"width":0.1,"height":0.15,"sizeMeters":{"widthM":0.22,"heightM":0.3},"label":"SINGLE","account":"single","components":[{"shape":"rect","x":0,"y":0,"width":0.65,"height":0.75,"color":"#5b3541"},{"shape":"line","x":-0.3,"y":0.2,"width":0.6,"height":-0.55,"color":"#ff7b74","stroke":0.06}]},
         {"id":"bond","kind":"contract","x":0.06,"y":0.61,"width":0.11,"height":0.14,"label":"BOND"},
         {"id":"cash_asset","kind":"cash","x":0.3,"y":0.64,"width":0.09,"height":0.09,"label":"CASH"},
         {"id":"mixed_basket","kind":"basket","x":0.2,"y":0.75,"width":0.2,"height":0.12,"label":"MIXED"},

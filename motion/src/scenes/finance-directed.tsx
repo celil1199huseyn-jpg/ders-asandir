@@ -1,6 +1,7 @@
 import {Circle,Line,Node,Polygon,Rect,Txt,makeScene2D} from '@motion-canvas/2d';
 import {all,createRef,easeInOutCubic,tween,waitFor} from '@motion-canvas/core';
 import {createStickRig} from '../characters/StickRig';
+import {physicalSize,propPixels,shotZoom} from '../../../pipeline/lib/finance-physical-world.js';
 
 const plan=JSON.parse(import.meta.env.VITE_FINANCE_PLAN||'{}');
 const GOLD='#ffc861',CYAN='#70e8ff',MINT='#9ae4c9',INK='#07111c';
@@ -19,7 +20,8 @@ function assetBody(p:any,screenRef:any){
   case 'cash_register': return <><Rect width={142} height={105} y={10} radius={10} fill="#263f42" stroke={MINT} lineWidth={5}/><Rect x={-25} y={-50} width={75} height={42} fill="#102a34" stroke={CYAN} lineWidth={3}/><Rect width={175} y={-55} height={13} fill="#adcccc"/></>;
   case 'atm': return <><Rect width={126} height={205} radius={12} fill="#253b46" stroke={CYAN} lineWidth={6}/><Rect width={82} height={48} y={-50} fill="#102c38" stroke={MINT} lineWidth={3}/><Rect width={75} height={16} y={38} fill="#111c24"/><Circle y={77} size={8} fill={GOLD}/></>;
   case 'shopping_bag': case 'basket': case 'groceries': return <><Rect width={84} height={94} y={9} radius={6} fill="#9b7954" stroke="#dfbd86" lineWidth={4}/><Line points={[[-23,-35],[-23,-58],[23,-58],[23,-35]]} stroke="#dfbd86" lineWidth={4}/>{[-21,0,21].map((x,i)=><Circle key={`${p.id}-bag-item-${i}`} x={x} y={-40-(i%2)*7} size={27} fill={['#df9775','#73c78e','#e2b563'][i]}/>)}</>;
-  case 'coin': case 'cash': return <><Circle size={78} fill="#b88838" stroke="#fff0c4" lineWidth={5}/><Circle size={56} stroke="#f4cf76" lineWidth={3}/></>;
+ case 'usd_bill': case 'cash': return <><Rect width={120} height={52} radius={4} fill="#426d50" stroke="#d5dc9a" lineWidth={4}/><Circle size={31} stroke="#d5dc9a" lineWidth={2}/><Line points={[[-51,-15],[-38,-15]]} stroke="#d5dc9a" lineWidth={3}/><Line points={[[38,15],[51,15]]} stroke="#d5dc9a" lineWidth={3}/></>;
+ case 'coin': return <><Circle size={78} fill="#b88838" stroke="#fff0c4" lineWidth={5}/><Circle size={56} stroke="#f4cf76" lineWidth={3}/></>;
   case 'receipt': case 'contract': return <><Rect width={96} height={132} fill="#d7ddcf" stroke="#a7c7c8" lineWidth={4}/>{[-35,-12,11,34].map((y,i)=><Line key={`${p.id}-paper-line-${i}`} points={[[-32,y],[32-(i%2)*15,y]]} stroke="#526b70" lineWidth={4}/>)}</>;
   case 'calendar': case 'clock': return <><Rect width={120} height={110} radius={8} fill="#142d39" stroke={CYAN} lineWidth={5}/><Txt ref={screenRef} text={p.display||'1'} fill={GOLD} fontSize={34} fontFamily="Arial" textAlign="center"/></>;
   case 'car': return <><Rect width={164} height={70} y={5} radius={26} fill="#294958" stroke={CYAN} lineWidth={5}/><Polygon points={[[-48,-28],[-25,-62],[35,-62],[65,-25]]} fill="#315f6d" stroke={CYAN} lineWidth={4}/><Circle x={-48} y={39} size={31} fill="#101820" stroke="#8aa4ab" lineWidth={5}/><Circle x={51} y={39} size={31} fill="#101820" stroke="#8aa4ab" lineWidth={5}/></>;
@@ -49,7 +51,8 @@ export default makeScene2D(function*(view){
    {locationBody(loc)}
   </Node>);}
  const propRefs=new Map<string,any>(),valueRefs=new Map<string,any>(),displayRefs=new Map<string,any>(),displayIndex=new Map<string,number>();
- for(const p of plan.props||[]){const ref=createRef<Node>(),valueRef=createRef<Txt>(),screenRef=createRef<Txt>();propRefs.set(p.id,ref);valueRefs.set(p.id,valueRef);displayRefs.set(p.id,screenRef);displayIndex.set(p.id,0);const w=assetSize(p.width||.1,600),h=assetSize(p.height||.12,1080);camera().add(<Node ref={ref} x={px(p.x)} y={py(p.y)} scale={[w/115,h/160]} opacity={p.visible===false||p.location&&p.location!==plan.locations[0].id?0:1}>{assetBody(p,screenRef)}{p.label&&<Txt text={p.label} y={-86} fill="#e7f4ee" fontSize={18} fontFamily="Arial" fontWeight={700}/>}<Txt ref={valueRef} text={placeValue(p)} y={58} fill={GOLD} fontSize={20} fontFamily="Arial" fontWeight={700} shadowColor={GOLD} shadowBlur={5}/></Node>);}
+ const propPixelSizes=new Map<string,{width:number,height:number}>();
+ for(const p of plan.props||[]){const ref=createRef<Node>(),valueRef=createRef<Txt>(),screenRef=createRef<Txt>();propRefs.set(p.id,ref);valueRefs.set(p.id,valueRef);displayRefs.set(p.id,screenRef);displayIndex.set(p.id,0);const physical=propPixels(p.kind,p.sizeMeters),dims=physicalSize(p.kind,p.sizeMeters);propPixelSizes.set(p.id,{width:physical.width,height:physical.height});camera().add(<Node ref={ref} x={px(p.x)} y={py(p.y)} scale={[physical.scaleX,physical.scaleY]} opacity={p.visible===false||p.location&&p.location!==plan.locations[0].id?0:1}>{assetBody(p,screenRef)}{p.label&&<Txt text={p.label} y={-dims.artHeight/2-16} fill="#e7f4ee" fontSize={18} fontFamily="Arial" fontWeight={700}/>}<Txt ref={valueRef} text={placeValue(p)} y={dims.artHeight/2+16} fill={GOLD} fontSize={20} fontFamily="Arial" fontWeight={700} shadowColor={GOLD} shadowBlur={5}/></Node>);}
  const actors=new Map<string,any>(),actorOrigins=new Map<string,{x:number,y:number}>();
  for(const c of plan.actors||[]){const x=px(c.x),y=py(c.y);const rig=createStickRig(camera(),x,y,GOLD);rig.setScale(c.height/.30);rig.pose({phase:0});actors.set(c.id,rig);actorOrigins.set(c.id,{x,y});if(c.emotion&&c.emotion!=='neutral')rig.emotion(c.emotion);}
  const ledgerByBeat=new Map<string,any[]>();for(const x of plan.ledger?.events||[]){ledgerByBeat.set(x.beat,[...(ledgerByBeat.get(x.beat)||[]),x]);}
@@ -57,7 +60,7 @@ export default makeScene2D(function*(view){
  const getPropPoint=(id:string)=>{const p=(plan.props||[]).find((x:any)=>x.id===id);return p?{x:px(p.x),y:py(p.y)}:{x:0,y:0};};
  let holding=new Map<string,{id:string,handX:number,handY:number}>();let elapsed=0;
  for(const beat of plan.beats||[]){
-  const beatTime=beat.seconds;const cameraPoint=beat.focus==='hero'?actorOrigins.get(plan.actors[0].id):getPropPoint(beat.focus);const shotScale=beat.shot==='wide'?.9:beat.shot==='medium'?1.12:beat.shot==='close'?1.42:beat.shot==='detail'?1.75:1.05;
+  const beatTime=beat.seconds;const cameraPoint=beat.focus==='hero'?actorOrigins.get(plan.actors[0].id):getPropPoint(beat.focus);const focused=propPixelSizes.get(beat.focus);const focusHeight=focused?.height||324,focusWidth=focused?.width||90;const shotScale=shotZoom(beat.shot,focusWidth,focusHeight);
   const focus=cameraPoint||{x:0,y:0};const movement=.38;
   yield* all(...[...spaceRefs.entries()].map(([id,ref])=>ref().opacity(id===beat.location?1:0,.32)),...[...(plan.props||[])].filter(p=>p.location).map(p=>propRefs.get(p.id)().opacity(p.location===beat.location?1:0,.32)),camera().scale(scale*shotScale,.48),camera().position([focus.x,focus.y-80],.48));
   const actions=beat.actions;const unit=Math.max(.12,(beatTime-.48)/actions.length);
@@ -65,16 +68,18 @@ export default makeScene2D(function*(view){
    let spent=0;const rig=actors.get(a.actor);const origin=actorOrigins.get(a.actor);const point=a.target?getPropPoint(a.target):null;const hand=a.hand==='left'?'leftHand':'rightHand';
    if(a.verb==='walk'&&rig&&origin){const to=a.to?{x:px(a.to[0]),y:py(a.to[1])}:point||origin;const dist=Math.abs(to.x-origin.x);yield* tween(unit,t=>{const q=smooth(t),phase=t*Math.PI*2*Math.max(1,dist/110);rig.pose({x:origin.x+(to.x-origin.x)*q,y:origin.y+(to.y-origin.y)*q,phase,lean:3*Math.sin(Math.PI*t),[hand]:[38,30]});const carried=holding.get(a.actor);if(carried)propRefs.get(carried.id)?.().position([origin.x+(to.x-origin.x)*q+carried.handX,origin.y+(to.y-origin.y)*q-39+carried.handY]);});spent=unit;origin.x=to.x;origin.y=to.y;rig.pose({x:origin.x,y:origin.y,phase:0});}
    else if(['reach','take','carry','place','pay','hand_over','tap','press','open','close','point'].includes(a.verb)&&rig&&point){
+    const initialDx=point.x-origin.x;const walkTime=Math.abs(initialDx)>100?unit*.28:0;
+    if(walkTime){const approachX=point.x-Math.sign(initialDx)*78;const startX=origin.x;yield* tween(walkTime,t=>{const q=smooth(t),phase=t*Math.PI*2;rig.pose({x:startX+(approachX-startX)*q,y:origin.y,phase,lean:2*Math.sin(Math.PI*t)});});origin.x=approachX;rig.pose({x:origin.x,y:origin.y,phase:0});}
     const dx=point.x-origin.x,dy=point.y-(origin.y-39);const pose=()=>rig.pose({x:origin.x,y:origin.y,phase:0,lean:a.verb==='reach'||a.verb==='take'?5:0,[hand]:[Math.max(-95,Math.min(95,dx)),Math.max(-105,Math.min(125,dy))]});
     const handX=Math.max(-95,Math.min(95,dx)),handY=Math.max(-105,Math.min(125,dy));
-    yield* tween(unit*.42,t=>{const q=smooth(t);rig.pose({x:origin.x,y:origin.y,phase:0,lean:(a.verb==='reach'||a.verb==='take'?5:0)*q,[hand]:[38+(handX-38)*q,30+(handY-30)*q]});});spent+=unit*.42;
+    const reachTime=unit*(walkTime?0.30:0.42);yield* tween(reachTime,t=>{const q=smooth(t);rig.pose({x:origin.x,y:origin.y,phase:0,lean:(a.verb==='reach'||a.verb==='take'?5:0)*q,[hand]:[38+(handX-38)*q,30+(handY-30)*q]});});spent+=reachTime;
     if(['take','hand_over'].includes(a.verb)){const ref=propRefs.get(a.target);if(ref){const held={id:a.target,handX,handY};holding.set(a.actor,held);const handPoint=[origin.x+handX,origin.y-39+handY];yield* ref().position([handPoint[0],handPoint[1]-12],unit*.25);spent+=unit*.25;}}
     if(a.verb==='carry'&&holding.has(a.actor)){const held=holding.get(a.actor)!;const ref=propRefs.get(held.id);if(ref){yield* ref().position([origin.x+held.handX,origin.y-39+held.handY-12],unit*.2);spent+=unit*.2;}}
     if(a.verb==='place'||a.verb==='pay'){const held=holding.get(a.actor);if(held){const item=propRefs.get(held.id);yield* item().position([point.x-18,point.y+36],unit*.28);spent+=unit*.28;holding.delete(a.actor);}const event=ledgerByBeat.get(beat.id)?.find((e:any)=>a.event===e.id);if(event){for(const p of plan.props||[]){const label=ledgerLabel(p,event.after);if(label)valueRefs.get(p.id)?.().text(label);}}}
     if(a.verb==='tap'||a.verb==='press'){const p=(plan.props||[]).find((x:any)=>x.id===a.target);if(p?.displaySequence?.length){const i=Math.min(displayIndex.get(a.target)||0,p.displaySequence.length-1);displayRefs.get(a.target)?.().text(String(p.displaySequence[i]));displayIndex.set(a.target,i+1);}else if(p?.nextDisplay!=null)displayRefs.get(a.target)?.().text(String(p.nextDisplay));}
     if(a.verb==='open'||a.verb==='close'){const ref=propRefs.get(a.target);if(ref){yield* ref().rotation(a.verb==='open'?8:-8,unit*.18);spent+=unit*.18;}}
     if(a.verb==='look'||a.verb==='point'){rig.lookAt([point.x,point.y]);}
-    if(a.emotion)rig.emotion(a.emotion);yield* waitFor(unit*.18);spent+=unit*.18;if(!['reach','take','carry'].includes(a.verb))pose();
+    if(a.emotion)rig.emotion(a.emotion);yield* waitFor(Math.max(.04,unit*.12));spent+=Math.max(.04,unit*.12);if(!['reach','take','carry'].includes(a.verb))pose();
    }else if(['look','inspect'].includes(a.verb)&&rig&&point){rig.lookAt([point.x,point.y]);if(a.verb==='inspect'){yield* all(camera().position([point.x,point.y],unit*.4),camera().scale(scale*1.7,unit*.4));spent+=unit*.4;}yield* waitFor(unit*.55);spent+=unit*.55;}
    else if(a.verb==='react'&&rig){rig.emotion(a.emotion||'surprised');yield* tween(unit,t=>rig.pose({x:origin?.x||0,y:origin?.y||230,phase:0,lean:(a.emotion==='sad'?-9:a.emotion==='surprised'?6:4)*Math.sin(Math.PI*t),crouch:a.emotion==='sad'?.08*Math.sin(Math.PI*t):0,squash:-.1*Math.sin(Math.PI*t)}));spent=unit;}
    else if(a.verb==='show_graph'||a.verb==='hide_graph'){const p=plan.props.find((x:any)=>x.kind==='chart');if(p)yield* propRefs.get(p.id)().opacity(a.verb==='show_graph'?1:0,unit);else yield* waitFor(unit);spent=unit;}

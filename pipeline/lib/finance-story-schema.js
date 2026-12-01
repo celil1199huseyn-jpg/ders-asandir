@@ -1,9 +1,10 @@
 const SOURCES = new Set(['www.consumerfinance.gov','consumer.ftc.gov','www.ftc.gov','www.bls.gov','www.sec.gov','www.investor.gov','www.fdic.gov','www.federalreserve.gov','www.treasury.gov']);
-const ASSETS = new Set(['cash','coin','wallet','bank_card','credit_card','phone','shopping_bag','groceries','cash_register','bank','atm','receipt','calendar','clock','contract','house','car','factory','store','office','laptop','chart','box','basket','person','custom']);
+const ASSETS = new Set(['cash','usd_bill','coin','wallet','bank_card','credit_card','phone','shopping_bag','groceries','cash_register','bank','atm','receipt','calendar','clock','contract','house','car','factory','store','office','laptop','chart','box','basket','person','custom']);
 const ACTIONS = new Set(['walk','look','reach','take','carry','place','pay','tap','open','close','point','react','wait','press','hand_over','inspect','show_graph','hide_graph']);
 const EMOTIONS = new Set(['neutral','curious','happy','surprised','worried','sad','relieved','confident']);
 const SHOTS = new Set(['wide','medium','close','detail','tracking','compare']);
 const LOCATIONS = new Set(['retail','bank','home','office','factory','street','exchange','atm','generic']);
+import {physicalSize,WORLD_PIXELS_PER_METER} from './finance-physical-world.js';
 const safeId=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,31}$/.test(v);
 const num=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 const text=(v,max=100)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
@@ -22,7 +23,10 @@ export function validateFinanceStoryboard(input,{preview=false}={}){
  for(const x of input.locations){if(!safeId(x.id)||locations.has(x.id)||!LOCATIONS.has(x.kind)||!text(x.label,24))fail('invalid location');locations.set(x.id,x);}
  for(const x of input.actors){if(!safeId(x.id)||actors.has(x.id)||!num(x.x,-.42,.42)||!num(x.y,.45,.82)||!num(x.height,.22,.38)||!EMOTIONS.has(x.emotion||'neutral'))fail('invalid actor');actors.set(x.id,x);}
  for(const x of input.props){
-  if(!safeId(x.id)||props.has(x.id)||!ASSETS.has(x.kind)||!num(x.x,-.46,.46)||!num(x.y,.24,.88)||!num(x.width,.035,.32)||!num(x.height,.035,.34))fail('invalid prop: '+x.id);
+  if(!safeId(x.id)||props.has(x.id)||!ASSETS.has(x.kind)||!num(x.x,-.46,.46)||!num(x.y,.24,.88))fail('invalid prop: '+x.id);
+  let physical;try{physical=physicalSize(x.kind,x.sizeMeters);}catch(e){fail(`${x.id}: ${e.message}`);}
+  if(!num(physical.widthM,.01,30)||!num(physical.heightM,.01,30)||physical.widthM/physical.heightM<.035||physical.widthM/physical.heightM>30)fail('unrealistic physical prop dimensions: '+x.id);
+  x.sizeMeters={widthM:physical.widthM,heightM:physical.heightM};
   if(x.location&&!locations.has(x.location))fail('unknown prop location: '+x.id);
   if(x.label!=null&&(!text(x.label,18)||!/^[A-Za-z0-9$%.,:+ -]+$/.test(x.label)))fail('invalid short English prop label: '+x.id);
   if(x.display!=null&&(!text(x.display,18)||!/^[A-Za-z0-9$%.,:+ -]+$/.test(x.display)))fail('invalid short English display: '+x.id);
@@ -49,7 +53,8 @@ export function validateFinanceStoryboard(input,{preview=false}={}){
  for(const p of graph.points){if(!text(p.label,16)||!num(p.value,-1e8,1e8))fail('invalid graph point');if(p.event){const ev=eventMap.get(p.event);if(!ev)fail('graph references unknown event: '+p.event);const state=p.phase==='before'?ev.before:ev.after;if(p.phase!=null&&!['before','after'].includes(p.phase))fail('invalid graph ledger phase');const cents=p.account?state[p.account]:Array.isArray(p.formulaAccounts)?p.formulaAccounts.reduce((s,id)=>s+Number(state[id]||0),0):undefined;if(cents==null||Math.abs(Number(p.value)-cents/100)>.01)fail('graph point does not match calculated ledger: '+p.label);}}
  if(graph.kind==='none'&&graph.points.length)fail('none graph cannot contain data');
  if(graph.kind!=='none'&&(!beats.has(graph.startBeat)||!beats.has(graph.endBeat)||input.beats.findIndex(b=>b.id===graph.startBeat)>=input.beats.findIndex(b=>b.id===graph.endBeat)))fail('graph timing is out of story order');
- return {...input,graph,ledger,qa:{durationSeconds:seconds,uniqueActions:verbs.size,physicalInteractions:interactions,storyBeats:input.beats.length,sourceCount:factIds.size}};
+ const propScaleAudit=Object.fromEntries([...props.values()].map(p=>[p.id,{widthM:p.sizeMeters.widthM,heightM:p.sizeMeters.heightM,screenHeightPx:Math.round(p.sizeMeters.heightM*WORLD_PIXELS_PER_METER)}]));
+ return {...input,graph,ledger,qa:{durationSeconds:seconds,uniqueActions:verbs.size,physicalInteractions:interactions,storyBeats:input.beats.length,sourceCount:factIds.size,worldPixelsPerMeter:WORLD_PIXELS_PER_METER,propScaleAudit}};
 }
 
 export function calculateFinanceLedger(sim,beats,props=new Map()){

@@ -1,4 +1,5 @@
 import {validateFinanceStoryboard} from './finance-story-schema.js';
+import {analyzeFinanceResearch} from './youtube-agent-insights.js';
 export const ENGINE_VERSION='motion-manim-director-v2';
 export function validateOrder(value){
  if(!value||typeof value!=='object'||!/^job-[a-zA-Z0-9-]{6,80}$/.test(value.id)||!['finance','lesson'].includes(value.kind))throw new Error('Invalid studio order');
@@ -11,7 +12,7 @@ export function validateOrder(value){
      const storyboard=validateFinanceStoryboard(v.storyboard||v);
      const previewBatch=(v.previewBatch||[]).map(p=>validateFinanceStoryboard(p,{preview:true}));
      if(previewBatch.length>3)throw new Error('At most three storyboard previews are accepted');
-     visual={concept:'directed',storyboard,previewBatch,seo:v.seo||storyboard.seo||{title:storyboard.title,description:storyboard.takeaway,tags:['financial education'],hashtags:['#FinancialEducation']},sources:storyboard.facts.map(f=>f.source),illustrative:storyboard.ledger.illustrative};
+     visual={concept:'directed',storyboard,previewBatch,seo:v.seo||storyboard.seo||{title:storyboard.title,description:storyboard.takeaway,tags:['financial education'],hashtags:['#FinancialEducation']},sources:storyboard.facts.map(f=>f.source),illustrative:storyboard.ledger.illustrative,research:v.research&&typeof v.research==='object'?analyzeFinanceResearch(v.research):null};
    }else{
      if(!['saving','inflation','debt'].includes(v.concept)||typeof v.seo?.title!=='string'||typeof v.seo?.description!=='string')throw new Error('Invalid Finance visual plan');
      const sources=(v.sources||[]).filter(s=>{try{return ['www.bls.gov','www.consumerfinance.gov','www.fdic.gov'].includes(new URL(s).hostname)&&new URL(s).protocol==='https:';}catch{return false;}});

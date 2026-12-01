@@ -35,7 +35,7 @@ async function save(name,raw,kind,meta){
  await ffmpeg(['-i',destination,'-vf',`fps=12/${technical.duration},scale=320:-1,tile=4x3`,'-frames:v','1','-q:v','3',path.join(out,name+'-contact.jpg')]);
  files.push({video:name+'.mp4',metadata:name+'.json',thumbnail:name+'-thumb-A.jpg',kind});
 }
-function progressLine(done,total,stage){progress(done,total,stage);console.log('\nCURRENT JOB COMPLETE: '+Math.floor(done/total*100)+'% | REMAINING: '+(100-Math.floor(done/total*100))+'%');}
+function progressLine(done,total,stage){progress(done,total,stage);}
 async function previewStory(plan,index){
  const id=String.fromCharCode(65+index),dir=path.join(out,'previews');await mkdir(dir,{recursive:true});
  const videoName=order.id+'-story-'+id+'.mp4',videoPath=path.join(dir,videoName),contactName=order.id+'-story-'+id+'-contact.jpg',contactPath=path.join(dir,contactName),jsonName=order.id+'-story-'+id+'.json',jsonPath=path.join(dir,jsonName);
@@ -95,7 +95,7 @@ if(order.kind==='finance'&&order.visual?.storyboard){
   await ffmpeg(['-i',raw,'-i',graph,'-filter_complex',filter,'-map','[v]','-an','-t',String(story.durationSeconds),'-fps_mode','passthrough','-c:v','libx264','-preset','slow','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',composite]);raw=composite;
  }
  progressLine(4,6,'Manim graph rendered and synchronized to the cause/effect window');
- const meta={topicInfo:{kind:'finance',topic:story.topic,parent:order.parent,anim:'Motion Canvas + Manim Community Edition',concept:'directed',testOrder:order.test,illustrative:Boolean(story.ledger?.illustrative),narrative:story.narrative},sources:story.facts.map(f=>f.source),seo:order.visual.seo||{title:story.title,description:story.takeaway+' Illustrative visual example; not individualized financial advice.',tags:['financial education','money basics'],hashtags:['#FinancialEducation','#Shorts']},script:{takeaway:story.takeaway,beats:story.beats},storyboard:story,creativeReview:{status:'Pending independent and owner visual review; no creative pass or score is claimed.'}};
+ const meta={topicInfo:{kind:'finance',topic:story.topic,parent:order.parent,anim:'Motion Canvas + Manim Community Edition',concept:'directed',testOrder:order.test,illustrative:Boolean(story.ledger?.illustrative),narrative:story.narrative},sources:story.facts.map(f=>f.source),researchAnalysis:order.visual.research||{available:false,reason:'No observed research bundle was supplied with this order; no trend or competitor claims are made.'},packageReview:(await import('./lib/youtube-agent-insights.js')).reviewFinancePackage({title:story.title,beats:story.beats}),seo:order.visual.seo||{title:story.title,description:story.takeaway+' Illustrative visual example; not individualized financial advice.',tags:['financial education','money basics'],hashtags:['#FinancialEducation','#Shorts']},script:{takeaway:story.takeaway,beats:story.beats},storyboard:story,creativeReview:{status:'Pending independent and owner visual review; no creative pass or score is claimed.'}};
  await save(order.id+'-finance',raw,'finance',meta);progressLine(5,6,'1080x1920 native 60fps silent master passed technical gates; publication remains disabled');
 }else if(order.kind==='finance'){
  const concept=order.visual?.concept||'saving';

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stageHeightPx": 1080,
+  "referenceHumanHeightM": 1.75,
+  "referenceHumanScreenHeight": 0.3,
+  "assets": {
+    "phone": {"widthM":0.078,"heightM":0.16,"artWidth":90,"artHeight":155},
+    "bank_card": {"widthM":0.0856,"heightM":0.054,"artWidth":120,"artHeight":76},
+    "credit_card": {"widthM":0.0856,"heightM":0.054,"artWidth":120,"artHeight":76},
+    "usd_bill": {"widthM":0.156,"heightM":0.066,"artWidth":120,"artHeight":52},
+    "cash": {"widthM":0.156,"heightM":0.066,"artWidth":78,"artHeight":78},
+    "coin": {"widthM":0.024,"heightM":0.024,"artWidth":78,"artHeight":78},
+    "wallet": {"widthM":0.115,"heightM":0.085,"artWidth":116,"artHeight":76},
+    "shopping_bag": {"widthM":0.32,"heightM":0.38,"artWidth":84,"artHeight":94},
+    "basket": {"widthM":0.36,"heightM":0.28,"artWidth":84,"artHeight":94},
+    "groceries": {"widthM":0.32,"heightM":0.38,"artWidth":84,"artHeight":94},
+    "cash_register": {"widthM":0.55,"heightM":0.42,"artWidth":175,"artHeight":105},
+    "atm": {"widthM":0.72,"heightM":1.62,"artWidth":126,"artHeight":205},
+    "receipt": {"widthM":0.105,"heightM":0.18,"artWidth":96,"artHeight":132},
+    "contract": {"widthM":0.21,"heightM":0.297,"artWidth":96,"artHeight":132},
+    "calendar": {"widthM":0.28,"heightM":0.25,"artWidth":120,"artHeight":110},
+    "clock": {"widthM":0.19,"heightM":0.19,"artWidth":120,"artHeight":110},
+    "car": {"widthM":4.4,"heightM":1.55,"artWidth":164,"artHeight":101},
+    "store": {"widthM":8.0,"heightM":5.4,"artWidth":184,"artHeight":227},
+    "bank": {"widthM":12.0,"heightM":8.0,"artWidth":184,"artHeight":230},
+    "office": {"widthM":10.0,"heightM":7.0,"artWidth":184,"artHeight":230},
+    "factory": {"widthM":18.0,"heightM":9.0,"artWidth":184,"artHeight":230},
+    "house": {"widthM":9.0,"heightM":6.0,"artWidth":184,"artHeight":230},
+    "chart": {"widthM":0.6,"heightM":0.4,"artWidth":120,"artHeight":110},
+    "box": {"widthM":0.4,"heightM":0.35,"artWidth":104,"artHeight":138},
+    "person": {"widthM":0.45,"heightM":1.75,"artWidth":80,"artHeight":300},
+    "laptop": {"widthM":0.32,"heightM":0.23,"artWidth":172,"artHeight":105},
+    "custom": null
+  },
+  "locations": {
+    "retail": {"doorHeightM":2.05,"counterHeightM":0.95},
+    "bank": {"doorHeightM":2.05},
+    "home": {"tableHeightM":0.75,"doorHeightM":2.05},
+    "office": {"tableHeightM":0.75,"doorHeightM":2.05}
+  }
+}
