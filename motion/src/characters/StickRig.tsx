@@ -42,6 +42,9 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
   </Node>);
   const actor={
     root,
+    emotion(kind:'happy'|'sad'|'neutral'){
+      mouth().points(kind==='sad'?[[-9,-101],[0,-106],[9,-101]]:kind==='neutral'?[[-9,-103],[9,-103]]:[[-9,-105],[0,-101],[9,-105]]);
+    },
     pose(p: StickPose={}) {
       const phase=p.phase??0, lean=p.lean??0, crouch=p.crouch??0;
       root().position([p.x??root().x(),p.y===undefined?root().y():p.y-GROUND_PIVOT_COMPENSATION]);

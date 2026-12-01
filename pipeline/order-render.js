@@ -16,12 +16,12 @@ const run=(cmd,args,env={})=>new Promise((resolve,reject)=>{const p=spawn(cmd,ar
 async function videoIn(dir){const all=await readdir(dir,{recursive:true});const file=all.find(f=>f.endsWith('.mp4')&&!f.includes('partial_movie_files'));if(!file)throw new Error('MP4 tapılmadı');return path.join(dir,file);}
 async function motion(story,kind,plan){
  const {width,height}=productionFormat(kind);
- await run(process.execPath,['motion/render-headless.js'],{MOTION_CANVAS_STORY:story,MOTION_WIDTH:String(width),MOTION_HEIGHT:String(height),MOTION_FPS:'60',MOTION_LESSON_PLAN:JSON.stringify(plan||{}),MOTION_RENDER_TIMEOUT_MS:'2400000'});
+ await run(process.execPath,['motion/render-headless.js'],{MOTION_CANVAS_STORY:story,MOTION_WIDTH:String(width),MOTION_HEIGHT:String(height),MOTION_FPS:'60',MOTION_LESSON_PLAN:JSON.stringify(plan||{}),MOTION_FINANCE_PLAN:JSON.stringify(plan||{}),MOTION_RENDER_TIMEOUT_MS:'2400000'});
  return videoIn(path.join(root,'motion/output'));
 }
 async function cover(name,kind){
  const svg=kind==='finance'?`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><rect width="1080" height="1920" fill="#07111c"/><circle cx="540" cy="800" r="410" fill="#173249"/><g stroke="#ffc861" stroke-width="22" stroke-linecap="round" fill="none"><circle cx="320" cy="650" r="60"/><path d="M320 725V960M320 800L520 850M320 960L250 1130M320 960L400 1130"/></g><rect x="610" y="640" width="250" height="340" rx="55" fill="#163839" stroke="#9ae4c9" stroke-width="14"/><g fill="#ffc861"><circle cx="665" cy="905" r="28"/><circle cx="735" cy="905" r="28"/><circle cx="805" cy="905" r="28"/></g></svg>`:`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#07111c"/><circle cx="600" cy="420" r="370" fill="#173249"/><rect x="350" y="170" width="150" height="570" rx="30" fill="#ffc861"/><rect x="600" y="170" width="150" height="570" rx="30" fill="#ffc861"/><g fill="#70e8ff"><circle cx="1000" cy="320" r="60"/><circle cx="1180" cy="320" r="60"/><circle cx="1000" cy="510" r="60"/></g><text x="830" y="770" font-size="130" font-family="DejaVu Sans" fill="white">23</text></svg>`;
- const source=path.join(out,name+'.svg');await writeFile(source,svg);await run(process.env.PYTHON||'python',['manim/order_cover.py',kind,path.join(out,name+'-thumb-A.jpg')]);
+ const source=path.join(out,name+'.svg');await writeFile(source,svg);await run(process.env.PYTHON||'python',['manim/order_cover.py',kind==='finance'?`finance-${order.visual?.concept||'saving'}`:kind,path.join(out,name+'-thumb-A.jpg')]);
 }
 const files=[];
 async function save(name,raw,kind,meta){
@@ -60,9 +60,16 @@ async function lessonPart(plan,kind,name,title){
 }
 await mkdir(out,{recursive:true});progress(0,5,'Sifariş və mühərrik müqaviləsi yoxlanılır');
 if(order.kind==='finance'){
- if(order.topic&&!/saving|reserve|emergency|ehtiyat|qənaət|qenaet|yığım|yigim/i.test(order.topic))throw new Error('Bu Finance mövzusu üçün təsdiqlənmiş vizual plan yoxdur; köhnə renderer işə salınmayacaq.');
- const raw=await motion('finance-portrait','finance');progress(3,5,'Motion Canvas şaquli render tamamlandı');
- await save(order.id+'-finance',raw,'finance',{topicInfo:{kind:'finance',topic:order.topic||'Emergency savings',parent:order.parent,anim:'Motion Canvas'},seo:{title:'A Small Emergency Fund Can Save Your Day',description:'A silent visual story about saving for an unexpected bicycle repair. Educational illustration, not individualized financial advice.',tags:['emergency fund','saving money','financial education'],hashtags:['#Shorts','#SavingMoney']}});
+ const concept=order.visual?.concept||'saving';
+ if(!order.visual&&order.topic&&!/saving|reserve|emergency|ehtiyat|qənaət|qenaet|yığım|yigim/i.test(order.topic))throw new Error('Finance sifarişində uyğun vizual plan yoxdur.');
+ let raw=await motion(concept==='saving'?'finance-portrait':'finance-economy','finance',{concept});progress(2,5,'Motion Canvas şaquli render tamamlandı');
+ if(concept!=='saving'){
+   const scientific=path.join(out,'finance-manim');await run(process.env.PYTHON||'python',['-m','manim','-qh','-r','900,540','--fps','60','--media_dir',scientific,'manim/finance_graph.py','FinanceCurve'],{FINANCE_CONCEPT:concept});
+   const chart=await videoIn(scientific);const composite=path.join(out,'finance-composite.mp4');const duration=await probeDuration(raw);
+   await ffmpeg(['-i',raw,'-i',chart,'-filter_complex',"[1:v]colorkey=0x07111c:0.12:0.06,setpts=PTS+8/TB[chart];[0:v][chart]overlay=x=(W-w)/2:y=100:enable='between(t,8,15)'[v]",'-map','[v]','-an','-t',String(duration),'-fps_mode','passthrough','-c:v','libx264','-preset','medium','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',composite]);raw=composite;
+ }
+ progress(3,5,'Manim maliyyə qrafiki və səssiz kompozit tamamlandı');
+ await save(order.id+'-finance',raw,'finance',{topicInfo:{kind:'finance',topic:order.topic||'Emergency savings',parent:order.parent,anim:concept==='saving'?'Motion Canvas':'Motion Canvas + Manim',concept},sources:order.visual?.sources||[],seo:order.visual?.seo||{title:'A Small Emergency Fund Can Save Your Day',description:'A silent visual story about saving for an unexpected bicycle repair. Educational illustration, not individualized financial advice.',tags:['emergency fund','saving money','financial education'],hashtags:['#Shorts','#SavingMoney']}});
 }else{
  const plan=authoredLesson(order);progress(1,5,'Dərsin yoxlanmış səhnə planı seçildi');
  await lessonPart(plan,'lesson',order.id+'-long','Natural ədədlər və onluq say sistemi — 5-ci sinif');progress(3,5,'Əsas dərs Motion Canvas + Manim ilə hazırdır');

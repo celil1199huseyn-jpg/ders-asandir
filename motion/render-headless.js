@@ -18,7 +18,7 @@ await mkdir(output, { recursive: true });
 const server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), '--config', 'vite.config.ts'], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, VITE_LESSON_PLAN:process.env.MOTION_LESSON_PLAN||'', VITE_MOTION_STORY: process.env.MOTION_CANVAS_STORY || process.env.VITE_MOTION_STORY || 'decimal' },
+  env: { ...process.env, VITE_FINANCE_PLAN:process.env.MOTION_FINANCE_PLAN||'', VITE_LESSON_PLAN:process.env.MOTION_LESSON_PLAN||'', VITE_MOTION_STORY: process.env.MOTION_CANVAS_STORY || process.env.VITE_MOTION_STORY || 'decimal' },
 });
 let browser;
 try {

@@ -3,7 +3,13 @@ export function validateOrder(value){
  if(!value||typeof value!=='object'||!/^job-[a-zA-Z0-9-]{6,80}$/.test(value.id)||!['finance','lesson'].includes(value.kind))throw new Error('Invalid studio order');
  if(value.kind==='lesson'&&(!['Riyaziyyat','Fizika','Kimya'].includes(value.subject)||!Number.isInteger(value.grade)||value.grade<1||value.grade>12||!Number.isInteger(value.index)||value.index<0||value.index>10000))throw new Error('Invalid lesson coordinates');
  if(typeof(value.topic||'')!=='string'||(value.topic||'').length>300)throw new Error('Invalid topic');
- return {id:value.id,kind:value.kind,topic:value.topic||'',subject:value.subject,grade:value.grade,index:value.index,test:value.test===true,feedback:String(value.feedback||'').slice(0,1500),parent:String(value.parent||'').slice(0,80)};
+ let visual;
+ if(value.kind==='finance'&&value.visual){
+   const v=value.visual;if(!['saving','inflation','debt'].includes(v.concept)||typeof v.seo?.title!=='string'||typeof v.seo?.description!=='string')throw new Error('Invalid Finance visual plan');
+   const sources=(v.sources||[]).filter(s=>{try{return ['www.bls.gov','www.consumerfinance.gov','www.fdic.gov'].includes(new URL(s).hostname)&&new URL(s).protocol==='https:';}catch{return false;}});
+   visual={concept:v.concept,seo:{title:v.seo.title.slice(0,100),description:v.seo.description.slice(0,1500),tags:(v.seo.tags||[]).filter(s=>typeof s==='string').slice(0,12),hashtags:(v.seo.hashtags||[]).filter(s=>typeof s==='string').slice(0,6)},sources,illustrative:true};
+ }
+ return {id:value.id,kind:value.kind,topic:value.topic||'',subject:value.subject,grade:value.grade,index:value.index,test:value.test===true,visual,feedback:String(value.feedback||'').slice(0,1500),parent:String(value.parent||'').slice(0,80)};
 }
 export function authoredLesson(order){
  if(order.subject!=='Riyaziyyat'||order.grade!==5||order.index!==0)throw new Error('Bu dərs üçün yoxlanmış Motion Canvas + Manim səhnə planı hələ yoxdur. Köhnə renderer işə salınmayacaq.');
