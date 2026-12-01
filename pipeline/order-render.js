@@ -39,14 +39,14 @@ function progressLine(done,total,stage){progress(done,total,stage);}
 async function previewStory(plan,index){
  const id=String.fromCharCode(65+index),dir=path.join(out,'previews');await mkdir(dir,{recursive:true});
  const videoName=order.id+'-story-'+id+'.mp4',videoPath=path.join(dir,videoName),contactName=order.id+'-story-'+id+'-contact.jpg',contactPath=path.join(dir,contactName),jsonName=order.id+'-story-'+id+'.json',jsonPath=path.join(dir,jsonName);
- try{const prior=JSON.parse(await readFile(jsonPath,'utf8'));const media=await probeMedia(videoPath);if(prior.orderId===order.id&&media.streams.find(s=>s.codec_type==='video')?.avg_frame_rate==='30/1'&&!media.streams.some(s=>s.codec_type==='audio')){previewFiles.push({id,video:videoName,metadata:jsonName,contact:contactName,topic:plan.topic});return;}}catch{}
+ try{const prior=JSON.parse(await readFile(jsonPath,'utf8'));const media=await probeMedia(videoPath);if(prior.orderId===order.id&&prior.engineVersion===ENGINE_VERSION&&media.streams.find(s=>s.codec_type==='video')?.avg_frame_rate==='30/1'&&!media.streams.some(s=>s.codec_type==='audio')){previewFiles.push({id,video:videoName,metadata:jsonName,contact:contactName,topic:plan.topic});return;}}catch{}
  const raw=await motion('finance-directed','finance',plan,{preview:true,tag:'preview-'+id});await copyFile(raw,videoPath);
  const media=await probeMedia(videoPath),v=media.streams.find(s=>s.codec_type==='video');
  if(!v||v.width!==540||v.height!==960||v.avg_frame_rate!=='30/1'||media.streams.some(s=>['audio','subtitle'].includes(s.codec_type)))throw new Error('Preview '+id+' failed its native 540x960 30fps silent gate');
  await ffmpeg(['-i',videoPath,'-f','null','-']);
  await ffmpeg(['-i',videoPath,'-vf','fps=8/'+plan.durationSeconds+',scale=480:-1,tile=4x2','-frames:v','1','-q:v','3',contactPath]);
  const beats=plan.beats.map(b=>({id:b.id,intent:b.intent,cause:b.cause,effect:b.effect,seconds:b.seconds,shot:b.shot,location:b.location,actions:b.actions}));
- await writeFile(jsonPath,JSON.stringify({orderId:order.id,topic:plan.topic,title:plan.title,takeaway:plan.takeaway,narrative:plan.narrative,beats,format:'540x960',fps:30,audio:false,technicalPassed:true,creativeReviewed:false,limitations:['Low-resource native 30fps storyboard preview; not the final 60fps master.','Blind Gemini video review unavailable while all configured Gemini slots are quota-limited.'],ledger:plan.ledger,graph:plan.graph},null,2));
+ await writeFile(jsonPath,JSON.stringify({orderId:order.id,engineVersion:ENGINE_VERSION,topic:plan.topic,title:plan.title,takeaway:plan.takeaway,narrative:plan.narrative,beats,format:'540x960',fps:30,audio:false,technicalPassed:true,creativeReviewed:false,limitations:['Low-resource native 30fps storyboard preview; not the final 60fps master.','Blind Gemini video review unavailable while all configured Gemini slots are quota-limited.'],ledger:plan.ledger,graph:plan.graph},null,2));
  previewFiles.push({id,video:videoName,metadata:jsonName,contact:contactName,topic:plan.topic});
 }
 async function lessonPart(plan,kind,name,title){

@@ -53,8 +53,8 @@ jobs:
           path: |
             out/studio-order/cache-*
             out/studio-order/previews
-          key: studio-v2-${{ fromJSON(inputs.order).id }}
-          restore-keys: studio-v1-${{ fromJSON(inputs.order).id }}
+          key: studio-v3-${{ fromJSON(inputs.order).id }}
+          restore-keys: studio-v2-${{ fromJSON(inputs.order).id }}
       - name: Render original stories and inspect technical gates
         env:
           PYTHON: python
@@ -72,7 +72,7 @@ jobs:
           path: |
             out/studio-order/cache-*
             out/studio-order/previews
-          key: studio-v2-${{ fromJSON(inputs.order).id }}
+          key: studio-v3-${{ fromJSON(inputs.order).id }}
       - name: Save proof renders and contact sheets
         if: always()
         uses: actions/upload-artifact@v4

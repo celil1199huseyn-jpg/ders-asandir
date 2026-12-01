@@ -1,6 +1,6 @@
 import {validateFinanceStoryboard} from './finance-story-schema.js';
 import {analyzeFinanceResearch} from './youtube-agent-insights.js';
-export const ENGINE_VERSION='motion-manim-director-v2';
+export const ENGINE_VERSION='motion-manim-director-v3-camera-scale';
 export function validateOrder(value){
  if(!value||typeof value!=='object'||!/^job-[a-zA-Z0-9-]{6,80}$/.test(value.id)||!['finance','lesson'].includes(value.kind))throw new Error('Invalid studio order');
  if(value.kind==='lesson'&&(!['Riyaziyyat','Fizika','Kimya'].includes(value.subject)||!Number.isInteger(value.grade)||value.grade<1||value.grade>12||!Number.isInteger(value.index)||value.index<0||value.index>10000))throw new Error('Invalid lesson coordinates');
