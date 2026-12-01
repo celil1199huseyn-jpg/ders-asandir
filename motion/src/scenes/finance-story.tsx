@@ -13,7 +13,9 @@ function person(parent: any, x: number, y: number, color = GOLD) {
   const leftArm = createRef<Node>(); const rightArm = createRef<Node>();
   const leftLeg = createRef<Node>(); const rightLeg = createRef<Node>();
   const mouth = createRef<Line>();
-  parent.add(<Node ref={root} x={x} y={y}>
+  // Keep the same screen-height target as the reusable proof rig while pinning
+  // the feet to the scene's floor line.
+  parent.add(<Node ref={root} x={x} y={y} scale={1.48}>
     <Circle ref={head} y={-265} size={106} stroke={color} lineWidth={10} fill="#101C2A" shadowColor={color} shadowBlur={34}/>
     <Circle x={-20} y={-276} size={9} fill="#F4F8FF"/><Circle x={20} y={-276} size={9} fill="#F4F8FF"/>
     <Circle x={-20} y={-276} size={3.5} fill="#101C2A"/><Circle x={20} y={-276} size={3.5} fill="#101C2A"/>
@@ -86,9 +88,9 @@ export default makeScene2D(function* (view) {
 
   // Foreground people are added after the full-bleed set so the background
   // never paints over the character silhouettes.
-  const hero = person(cam(), -265, 630, GOLD);
-  const lender = person(cam(), 520, 650, '#6D8CA3');
-  const mechanic = person(cam(), 510, 650, CYAN);
+  const hero = person(cam(), -265, 588, GOLD);
+  const lender = person(cam(), 520, 588, '#6D8CA3');
+  const mechanic = person(cam(), 510, 588, CYAN);
   lender.root().opacity(0);
   mechanic.root().opacity(0);
 
@@ -102,15 +104,15 @@ export default makeScene2D(function* (view) {
   yield* waitFor(.25);
 
   // Borrowing buys the repair, then a literal chain of obligation pulls the person down.
-  yield* all(card().opacity(1,.3), lender.root().position([340,640],.5), lender.rightArm().rotation(-40,.3));
+  yield* all(card().opacity(1,.3), lender.root().position([340,588],.5), lender.rightArm().rotation(-40,.3));
   yield* all(tire().scale(1,.32), tireMark().opacity(0,.2), car().rotation(0,.25));
   yield* all(...chainLinks.map((ref,i)=>all(ref().opacity(.95,.15),ref().position([-115+i*28,405+Math.sin(i)*15],.4))), card().position([-250,390],.42));
-  yield* all(hero.root().position.y(690,.65), hero.root().rotation(10,.5), hero.head().rotation(-16,.45), hero.rightArm().rotation(48,.4), cam().position([20,35],.55));
+  yield* all(hero.root().position.y(648,.65), hero.root().rotation(10,.5), hero.head().rotation(-16,.45), hero.rightArm().rotation(48,.4), cam().position([20,35],.55));
   yield* all(...money.slice(5,9).map((coin,i)=>all(coin().opacity(1,.12),coin().position([-290-i*37,544],.35))));
   yield* waitFor(.2);
 
   // The hero deliberately saves small coins over passing day-night cycles; the reserve visibly accumulates.
-  yield* all(...chainLinks.map((ref)=>ref().opacity(0,.18)), card().opacity(0,.18), lender.root().opacity(0,.2), hero.root().rotation(0,.35), hero.root().position.y(630,.4), cam().scale(.96,.5));
+  yield* all(...chainLinks.map((ref)=>ref().opacity(0,.18)), card().opacity(0,.18), lender.root().opacity(0,.2), hero.root().rotation(0,.35), hero.root().position.y(588,.4), cam().scale(.96,.5));
   yield* all(bank().opacity(.28,.35), bankCap().opacity(.45,.35), hero.leftArm().rotation(-52,.35), hero.rightArm().rotation(42,.35), hero.mouth().points([[-18,0],[0,-8],[18,0]],.3));
   yield* all(...money.map((coin,i)=>all(coin().opacity(i<3?0:1,.15),coin().position([-20+(i%4)*42,535-Math.floor(i/4)*43],.42))));
   yield* all(sun().position([120,-445],1.2), moon().opacity(.95,.35), hero.leftLeg().rotation(13,.45).to(-13,.45), hero.rightLeg().rotation(-13,.45).to(13,.45), bank().opacity(.55,1.1));
@@ -121,7 +123,7 @@ export default makeScene2D(function* (view) {
   yield* all(cam().position([-10,0],.55), car().rotation(-2,.22), tire().scale(.34,.2), tireMark().opacity(.95,.1), hero.root().position.x(80,.45), hero.head().rotation(-14,.3));
   yield* all(bank().opacity(1,.35), bankCap().opacity(1,.25), hero.leftArm().rotation(-54,.3), bank().position([105,375],.4));
   yield* all(...money.slice(8,12).map((coin,i)=>all(coin().opacity(0,.15),coin().position([240+i*26,570],.38))));
-  yield* all(mechanic.root().position([385,640],.5), mechanic.rightArm().rotation(-45,.3), tire().scale(1,.32), tireMark().opacity(0,.2), car().rotation(0,.25));
+  yield* all(mechanic.root().position([385,588],.5), mechanic.rightArm().rotation(-45,.3), tire().scale(1,.32), tireMark().opacity(0,.2), car().rotation(0,.25));
   yield* all(hero.root().position.x(-70,.5), hero.root().rotation(0,.35), hero.head().rotation(0,.3), hero.rightArm().rotation(0,.3), cam().scale(1,.55));
   yield* all(bank().position([135,392],.4), money[0]().opacity(1,.2), money[0]().position([-20,535],.35), car().position.x(370,.6));
   yield* all(hero.rightArm().rotation(-35,.3), hero.mouth().points([[-18,0],[0,-8],[18,0]],.3), mechanic.root().opacity(0,.25));
