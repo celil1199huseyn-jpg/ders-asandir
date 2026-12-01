@@ -6,6 +6,8 @@ import {ffmpeg,probeMedia,probeDuration} from './lib/ffmpeg.js';
 import {synthesize} from './lib/tts.js';
 const root=process.cwd(),out=path.resolve('out/studio-order');
 const order=validateOrder(JSON.parse(process.env.STUDIO_ORDER||'{}'));
+const active=JSON.parse(await readFile('pipeline/config/active-channels.json','utf8'));
+if(!active[order.kind])throw new Error('Bu kanal sahibin göstərişi ilə deaktivdir. Kod və yaddaş saxlanılır.');
 const progress=(done,total,stage)=>{
  console.log(`\n================================\nTAMAMLANIB: ${Math.floor(done/total*100)}%\nQALIB: ${100-Math.floor(done/total*100)}%\nCARİ MƏRHƏLƏ: ${stage}\nLAYİHƏ: ${order.id}\n================================`);
  console.log('::notice title=Studio milestone::'+JSON.stringify({id:order.id,scope:'render',done,total,stage}).replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));

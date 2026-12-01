@@ -1,17 +1,7 @@
-name: Animation direction and rig proof
+name: Finance native 60 FPS studio
 run-name: Studio render · ${{ inputs.order != '' && fromJSON(inputs.order).id || github.event.head_commit.message }}
 
 on:
-  push:
-    branches: [autopilot/professional-upgrade-test]
-    paths:
-      - 'motion/src/characters/**'
-      - 'motion/src/scenes/*proof.tsx'
-      - 'motion/src/project.ts'
-      - 'manim/action_reaction.py'
-      - 'motion/render-headless.js'
-      - 'pipeline/animation-proof.js'
-      - '.github/workflows/animation-proof.yml'
   workflow_dispatch:
     inputs:
       order:
@@ -28,6 +18,7 @@ permissions:
 
 jobs:
   storyboard-render-review:
+    if: github.event_name == 'workflow_dispatch' && inputs.order != '' && fromJSON(inputs.order).kind == 'finance'
     runs-on: ubuntu-latest
     timeout-minutes: 100
     env:
