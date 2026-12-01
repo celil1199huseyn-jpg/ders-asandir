@@ -60,8 +60,10 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
       const handSwing=walking?gait*11:0;
       const handL=p.leftHand??[-38-handSwing,30+(walking?Math.cos(phase)*3:0)];
       const handR=p.rightHand??[38+handSwing,30-(walking?Math.cos(phase)*3:0)];
-      const elbowL=solveTwoBone(shoulderL,handL,58,58,-1), elbowR=solveTwoBone(shoulderR,handR,58,58,1);
-      const kneeL=solveTwoBone(hipL,footL,63,63,1), kneeR=solveTwoBone(hipR,footR,63,63,1);
+      // The canvas y-axis points down: positive bend moves the left-side elbow outward,
+      // while the right-side elbow and knee require the opposite sign to avoid crossed limbs.
+      const elbowL=solveTwoBone(shoulderL,handL,58,58,1), elbowR=solveTwoBone(shoulderR,handR,58,58,-1);
+      const kneeL=solveTwoBone(hipL,footL,63,63,1), kneeR=solveTwoBone(hipR,footR,63,63,-1);
       const pts=[shoulderL,elbowL,handL,shoulderR,elbowR,handR,hipL,kneeL,footL,hipR,kneeR,footR];
       const pairs=[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[9,10],[10,11]];
       pairs.forEach(([a,b],i)=>bones[i]().points([pts[a],pts[b]]));
