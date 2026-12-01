@@ -1,0 +1,53 @@
+name: Stick Figure Shorts internal evaluation
+on:
+  workflow_dispatch:
+    inputs:
+      evaluation:
+        description: Internal, non-commercial source evaluation only
+        required: true
+        default: internal
+        type: choice
+        options: [internal]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch upstream for isolated evaluation at reviewed commit
+        run: |
+          git clone --filter=blob:none https://github.com/deenukhan/stick-figure-shorts.git stick-figure-eval/upstream
+          git -C stick-figure-eval/upstream checkout 82f0521b72553a602123e1869511215558ad9527
+          test ! -e stick-figure-eval/upstream/LICENSE
+      - name: Install existing Remotion dependencies
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund @remotion/google-fonts
+      - name: Render original component-based portrait finance story
+        run: |
+          mkdir -p out/stick-figure-eval
+          npx remotion render stick-figure-eval/entry.tsx FinanceInstallmentsEval out/stick-figure-eval/finance-installments.mp4 --codec h264 --fps 60 --scale 1 --crf 20
+      - name: Verify output format and silent track
+        run: |
+          ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate,avg_frame_rate -show_entries format=duration -of json out/stick-figure-eval/finance-installments.mp4 > out/stick-figure-eval/ffprobe.json
+          python - <<'PY'
+          import json
+          p=json.load(open('out/stick-figure-eval/ffprobe.json'))
+          v=next(s for s in p['streams'] if s['codec_type']=='video')
+          assert (v['width'],v['height'])==(1080,1920),v
+          assert v['avg_frame_rate']=='60/1',v
+          assert not any(s['codec_type']=='audio' for s in p['streams']),p
+          assert float(p['format']['duration'])==15.0,p['format']
+          print('Verified 1080x1920, native 60 fps, 15 seconds, no audio stream')
+          PY
+          ffmpeg -y -i out/stick-figure-eval/finance-installments.mp4 -vf "select='eq(n,60)+eq(n,240)+eq(n,420)+eq(n,600)+eq(n,780)+eq(n,899)',scale=270:480,tile=3x2" -frames:v 1 out/stick-figure-eval/contact-sheet.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stick-figure-internal-eval-${{ github.run_id }}
+          path: out/stick-figure-eval/
+          retention-days: 7

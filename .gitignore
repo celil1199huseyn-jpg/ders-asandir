@@ -25,6 +25,7 @@ frontend/data.json
 
 motion/node_modules/
 AUTOPILOT_RESULTS/
+stick-figure-eval/upstream/
 motion/output/
 
 studio/.staging-secret
