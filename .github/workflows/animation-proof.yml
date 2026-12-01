@@ -1,4 +1,5 @@
 name: Animation direction and rig proof
+run-name: Studio render · ${{ inputs.order != '' && fromJSON(inputs.order).id || github.event.head_commit.message }}
 
 on:
   push:
@@ -54,6 +55,11 @@ jobs:
           npm install --no-audit --no-fund
           npm ci --prefix motion --no-audit --no-fund
           npm --prefix motion exec -- playwright install --with-deps chromium
+      - uses: actions/cache/restore@v4
+        if: inputs.order != ''
+        with:
+          path: out/studio-order/cache-*
+          key: studio-v1-${{ fromJSON(inputs.order).id }}
       - name: Render original stories and inspect technical gates
         env:
           PYTHON: python
@@ -65,11 +71,19 @@ jobs:
           else
             node pipeline/animation-proof.js
           fi
+      - uses: actions/cache/save@v4
+        if: always() && inputs.order != ''
+        with:
+          path: out/studio-order/cache-*
+          key: studio-v1-${{ fromJSON(inputs.order).id }}
       - name: Save proof renders and contact sheets
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.order != '' && 'studio-order' || 'animation-proof' }}-${{ github.run_id }}
-          path: ${{ inputs.order != '' && 'out/studio-order/' || 'out/animation-proof/' }}
+          path: |
+            ${{ inputs.order != '' && 'out/studio-order/*.mp4' || 'out/animation-proof/' }}
+            ${{ inputs.order != '' && 'out/studio-order/*.json' || 'out/animation-proof/' }}
+            ${{ inputs.order != '' && 'out/studio-order/*.jpg' || 'out/animation-proof/' }}
           if-no-files-found: error
           retention-days: 7

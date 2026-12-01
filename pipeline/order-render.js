@@ -37,9 +37,11 @@ async function lessonPart(plan,kind,name,title){
   steps.push({...plan.steps[i],duration});voices.push(voice);
  }
  const timed={steps};const json=path.join(folder,'plan.json');await writeFile(json,JSON.stringify(timed));
- const raw=await motion('lesson-order',kind,timed);const mc=path.join(folder,'motion.mp4');await copyFile(raw,mc);
+ const mc=path.join(folder,'motion.mp4');
+ try{const old=await probeMedia(mc);if(old.streams.find(s=>s.codec_type==='video')?.avg_frame_rate!=='60/1')throw new Error('bad checkpoint');}
+ catch{const raw=await motion('lesson-order',kind,timed);await copyFile(raw,mc);}
  const manimDir=path.join(folder,'manim');
- await run(process.env.PYTHON||'python',['-m','manim','-qh','-r','1200,800','--fps','60','--media_dir',manimDir,'manim/lesson_order.py','OrderedLesson'],{STUDIO_PLAN_FILE:json});
+ try{await videoIn(manimDir);}catch{await run(process.env.PYTHON||'python',['-m','manim','-qh','-r','1200,800','--fps','60','--media_dir',manimDir,'manim/lesson_order.py','OrderedLesson'],{STUDIO_PLAN_FILE:json});}
  const manim=await videoIn(manimDir);const destination=path.join(folder,'composite.mp4');
  const {width,height}=productionFormat(kind);const w=kind==='short'?950:1000;
  const x=kind==='short'?'(W-w)/2':'W-w-80',y=kind==='short'?'100':'110';
