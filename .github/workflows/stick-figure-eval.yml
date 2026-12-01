@@ -1,5 +1,10 @@
 name: Stick Figure Shorts internal evaluation
 on:
+  push:
+    branches: [autopilot/professional-upgrade-test]
+    paths:
+      - stick-figure-eval/**
+      - .github/workflows/stick-figure-eval.yml
   workflow_dispatch:
     inputs:
       evaluation:

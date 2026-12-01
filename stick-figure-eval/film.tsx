@@ -15,8 +15,7 @@ const Phone:React.FC<{x:number;y:number;f:number;lit:boolean}> = ({x,y,f,lit}) =
   <path d="M-7-8h14M-3.5-13v11.5M3.5-13v11.5" stroke="#754a38" strokeWidth="1" opacity=".8"/>
   <Text x={0} y={3.5} size={5} color="#ffffff">$120</Text>
   <rect x="-8" y="7" width="16" height="6.5" rx="3" fill="#55d7b1"/>
-  <Text x={0} y={12} size={3} color="#12252a">4 × $30</Text>
-  {f>140&&f<300&&<path d="M-5 16.5h10" stroke="#c6d1e9" strokeWidth="1" opacity=".6"/>}
+  <Text x={0} y={12} size={3} color="#12252a">BUY</Text>
 </g>;
 const Bill:React.FC<{x:number;y:number;opacity:number;tilt:number}> = ({x,y,opacity,tilt})=><g transform={`translate(${x} ${y}) rotate(${tilt})`} opacity={opacity}>
   <rect x="-76" y="-45" width="152" height="90" rx="12" fill="#f1ede2" stroke="#d0c4a7" strokeWidth="4"/>
@@ -33,9 +32,9 @@ export const FinanceInstallments:React.FC=()=>{
  const paid=Math.max(0,Math.min(3,Math.floor((f-560)/42)+1));
  const balance=Math.max(10,100-paid*30);
  const face=f<430?"happy":f<570?"neutral":"worried";
- const camera=f>75&&f<185?interpolate(f,[75,120,185],[1,2.4,1],{extrapolateLeft:"clamp",extrapolateRight:"clamp"}):f>560&&f<780?interpolate(f,[560,780],[1,1.12]):1;
- const focusX=f>75&&f<185?interpolate(f,[75,120,185],[540,450,540],{extrapolateLeft:"clamp",extrapolateRight:"clamp"}):540;
- const focusY=f>75&&f<185?interpolate(f,[75,120,185],[960,1080,960],{extrapolateLeft:"clamp",extrapolateRight:"clamp"}):960;
+ const camera=f>85&&f<190?interpolate(f,[85,130,190],[1,3,1],{extrapolateLeft:"clamp",extrapolateRight:"clamp"}):f>560&&f<780?interpolate(f,[560,780],[1,1.12]):1;
+ const focusX=f>85&&f<190?interpolate(f,[85,130,190],[540,455,540],{extrapolateLeft:"clamp",extrapolateRight:"clamp"}):540;
+ const focusY=f>85&&f<190?interpolate(f,[85,130,190],[960,1200,960],{extrapolateLeft:"clamp",extrapolateRight:"clamp"}):960;
  return <AbsoluteFill style={{background:"#101425",overflow:"hidden"}}>
   <svg width="1080" height="1920" viewBox="0 0 1080 1920" style={{position:"absolute",inset:0}}>
    <defs>
@@ -54,6 +53,11 @@ export const FinanceInstallments:React.FC=()=>{
     <rect x="770" y="430" width="210" height="150" rx="7" fill="#27304a" stroke="#6b7391" strokeWidth="8"/>
     <path d="M790 550l58-75 42 40 36-48 28 83Z" fill="#db8d67" opacity=".9"/>
     {/* short purchase action */}
+    <g opacity={f<145?1-fade(f,125,145):0}>
+      <rect x="420" y="1225" width="120" height="18" rx="7" fill="#4b3c43" stroke="#a98b79" strokeWidth="4"/>
+      <path d="M432 1243v88m96-88v88" stroke="#59464a" strokeWidth="7"/>
+      <Phone x={480} y={1200} f={f} lit/>
+    </g>
     <g opacity={boxPop} transform={`translate(765 1245) scale(${.65+.35*boxPop})`}>
       <rect x="-100" y="-100" width="200" height="150" rx="8" fill="#cf8e58" stroke="#f5c98a" strokeWidth="7"/>
       <path d="M-100-50H100M0-100v150" stroke="#f5c98a" strokeWidth="8"/>
@@ -90,7 +94,7 @@ export const FinanceInstallments:React.FC=()=>{
     </g>
     <g transform={`translate(${entering} 1390)`}>
       <ellipse cx="0" cy="0" rx="120" ry="22" fill="#000" opacity=".4"/>
-      <Figure x={0} y={0} s={1.22} coat="#e87659" coatDark="#a94845" mood={face as any} facing={1} walk={walk===0?undefined:walk} armL={f>520?-16:-8} armR={f>520?30:8} headTilt={f>560?8:0} look={f>560?[16,3]:[12,-5]} blink={blinkAt(f,3)} holdR={f>90&&f<300?<Phone x={0} y={0} f={f} lit={f<300}/>:undefined}/>
+      <Figure x={0} y={0} s={1.22} coat="#e87659" coatDark="#a94845" mood={face as any} facing={1} walk={walk===0?undefined:walk} armL={f>520?-16:-8} armR={interpolate(f,[85,115,140,185],[8,58,42,8],{extrapolateLeft:"clamp",extrapolateRight:"clamp"})} headTilt={f>560?8:0} look={f>560?[16,3]:[12,-5]} blink={blinkAt(f,3)} holdR={f>135&&f<300?<Phone x={0} y={0} f={f} lit={f<300}/>:undefined}/>
     </g>
     {/* reaction beat: character looks from draining wallet to the total */}
     <g opacity={fade(f,730,790)}>
