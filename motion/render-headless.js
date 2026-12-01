@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const output = path.join(root, 'output');
+const output = path.resolve(process.env.MOTION_OUTPUT_DIR || path.join(root, 'output'));
 const ffprobe = (file) => new Promise((resolve) => {
   const proc = spawn(process.env.FFPROBE_PATH || 'ffprobe', [
     '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', file,

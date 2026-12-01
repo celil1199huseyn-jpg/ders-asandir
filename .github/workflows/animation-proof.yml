@@ -22,8 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     env:
-      ANIMATION_WIDTH: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '1920' || '640' }}
-      ANIMATION_HEIGHT: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '1080' || '360' }}
+      ANIMATION_WIDTH: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '1080' || '540' }}
+      ANIMATION_HEIGHT: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '1920' || '960' }}
+      ANIMATION_FPS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && '60' || '30' }}
       ANIMATION_QUALITY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && 'final' || 'preview' }}
       ANIMATION_TTS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.quality == 'final') || contains(github.event.head_commit.message, '[final]')) && 'edge' || 'disabled' }}
       LESSON_TTS: edge
@@ -49,7 +50,9 @@ jobs:
       - uses: actions/cache/restore@v4
         if: inputs.order != ''
         with:
-          path: out/studio-order/cache-*
+          path: |
+            out/studio-order/cache-*
+            out/studio-order/previews
           key: studio-v2-${{ fromJSON(inputs.order).id }}
           restore-keys: studio-v1-${{ fromJSON(inputs.order).id }}
       - name: Render original stories and inspect technical gates
@@ -66,7 +69,9 @@ jobs:
       - uses: actions/cache/save@v4
         if: always() && inputs.order != ''
         with:
-          path: out/studio-order/cache-*
+          path: |
+            out/studio-order/cache-*
+            out/studio-order/previews
           key: studio-v2-${{ fromJSON(inputs.order).id }}
       - name: Save proof renders and contact sheets
         if: always()
@@ -77,5 +82,6 @@ jobs:
             ${{ inputs.order != '' && 'out/studio-order/*.mp4' || 'out/animation-proof/' }}
             ${{ inputs.order != '' && 'out/studio-order/*.json' || 'out/animation-proof/' }}
             ${{ inputs.order != '' && 'out/studio-order/*.jpg' || 'out/animation-proof/' }}
+            ${{ inputs.order != '' && 'out/studio-order/previews/' || 'out/animation-proof/' }}
           if-no-files-found: error
           retention-days: 7

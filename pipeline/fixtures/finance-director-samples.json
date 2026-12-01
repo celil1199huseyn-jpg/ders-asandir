@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "plans": [
+    {
+      "version": 2,
+      "topic": "Credit card interest: how an unpaid balance grows",
+      "title": "How Credit Card Interest Adds Up",
+      "takeaway": "An unpaid borrowed balance grows when interest is added over time.",
+      "narrative": {"actorGoal":"Buy groceries with a credit card and understand the later statement.","problem":"The card balance remains unpaid after the purchase.","cause":"Interest is added to the borrowed balance each period.","change":"The balance rises from $100 to $102 and then $104.04.","result":"The shopper sees that waiting makes the amount owed grow.","finalImage":"A worried shopper compares the growing statement with the calendar."},
+      "durationSeconds": 15,
+      "facts": [],
+      "locations": [{"id":"shop","kind":"retail","label":"SHOP"}],
+      "actors": [{"id":"hero","x":-0.3,"y":0.78,"height":0.3,"emotion":"curious"}],
+      "props": [
+        {"id":"shelf","kind":"store","x":0.34,"y":0.53,"width":0.22,"height":0.24,"label":"SHOP"},
+        {"id":"goods","kind":"groceries","x":0.28,"y":0.7,"width":0.12,"height":0.1},
+        {"id":"terminal","kind":"cash_register","x":0.12,"y":0.67,"width":0.2,"height":0.16},
+        {"id":"card","kind":"credit_card","x":-0.22,"y":0.68,"width":0.12,"height":0.08,"label":"CARD"},
+        {"id":"debt","kind":"receipt","x":0.36,"y":0.76,"width":0.11,"height":0.15,"label":"BALANCE","account":"debt"},
+        {"id":"calendar","kind":"calendar","x":-0.36,"y":0.46,"width":0.1,"height":0.1,"label":"2% PERIOD","display":"1","displaySequence":["1","2"]}
+      ],
+      "beats": [
+        {"id":"need","location":"shop","seconds":2.5,"shot":"wide","focus":"hero","intent":"The shopper notices groceries and decides to buy them.","cause":"The groceries are needed, so the shopper approaches them.","effect":"The shopper's attention moves to the goods.","actions":[{"actor":"hero","verb":"look","target":"goods"}]},
+        {"id":"choose","location":"shop","seconds":2.5,"shot":"medium","focus":"goods","intent":"The shopper selects the groceries.","cause":"The shopper walks closer to the shelf before reaching for the goods.","effect":"The groceries leave the shelf and are carried toward checkout.","actions":[{"actor":"hero","verb":"walk","to":[0.08,0.78]},{"actor":"hero","verb":"reach","target":"goods"},{"actor":"hero","verb":"take","target":"goods"}]},
+        {"id":"checkout","location":"shop","seconds":2.5,"shot":"tracking","focus":"terminal","intent":"The shopper pays with a credit card.","cause":"The shopper uses borrowed card credit instead of cash.","effect":"The illustrative debt balance becomes $100.","actions":[{"actor":"hero","verb":"walk","to":[0.0,0.78]},{"actor":"hero","verb":"pay","target":"terminal","event":"purchase"},{"actor":"hero","verb":"tap","target":"card"}]},
+        {"id":"first_period","location":"shop","seconds":2.5,"shot":"detail","focus":"debt","intent":"The shopper checks the statement after time passes.","cause":"The balance was left unpaid for one illustrative period.","effect":"A 2% illustrative interest charge raises the balance to $102.","actions":[{"actor":"hero","verb":"inspect","target":"debt"},{"actor":"hero","verb":"press","target":"calendar"},{"actor":"hero","verb":"wait"}]},
+        {"id":"second_period","location":"shop","seconds":2.5,"shot":"close","focus":"debt","intent":"The shopper checks again after another period.","cause":"The higher balance is still unpaid.","effect":"The next illustrative 2% charge raises the balance to $104.04.","actions":[{"actor":"hero","verb":"press","target":"calendar"},{"actor":"hero","verb":"inspect","target":"debt"}]},
+        {"id":"result","location":"shop","seconds":2.5,"shot":"medium","focus":"hero","intent":"The shopper realizes that the amount owed has grown.","cause":"Interest was added in consecutive periods.","effect":"The shopper reacts with concern at the larger balance.","actions":[{"actor":"hero","verb":"react","emotion":"worried"}]}
+      ],
+      "simulation": {"currency":"USD","accounts":[{"id":"debt","cents":0}],"events":[{"id":"purchase","beat":"checkout","op":"borrow","account":"debt","cents":10000,"illustrative":true},{"id":"interest1","beat":"first_period","op":"interest","account":"debt","cents":0,"rateBps":200,"illustrative":true},{"id":"interest2","beat":"second_period","op":"interest","account":"debt","cents":0,"rateBps":200,"illustrative":true}]},
+      "graph": {"kind":"line","startBeat":"first_period","endBeat":"result","points":[{"label":"Start","value":0,"event":"purchase","account":"debt","phase":"before"},{"label":"Buy","value":100,"event":"purchase","account":"debt"},{"label":"Period 1","value":102,"event":"interest1","account":"debt"},{"label":"Period 2","value":104.04,"event":"interest2","account":"debt"}]}
+    },
+    {
+      "version": 2,
+      "topic": "Recognizing and stopping a suspicious bank transfer request",
+      "title": "Pause Before Sending Money",
+      "takeaway": "Check an unexpected transfer request before approving it; a pause can prevent money from leaving.",
+      "narrative": {"actorGoal":"Respond to an unexpected request for a $500 transfer.","problem":"The request creates pressure to send money to an unknown recipient.","cause":"The person pauses and checks the request with their bank first.","change":"The phone shows the request blocked and the wallet balance stays the same.","result":"The person avoids sending money and feels relieved.","finalImage":"The person sets down the phone beside the unchanged wallet."},
+      "durationSeconds": 15,
+      "facts": [{"id":"ftc-check","claim":"The FTC advises people not to send money to someone they have not met in person and to report scams.","source":"https://consumer.ftc.gov/articles/what-do-if-you-were-scammed"}],
+      "locations": [{"id":"home","kind":"home","label":"HOME"}],
+      "actors": [{"id":"hero","x":-0.26,"y":0.78,"height":0.3,"emotion":"neutral"}],
+      "props": [
+        {"id":"table","kind":"custom","x":0.28,"y":0.72,"width":0.22,"height":0.12,"components":[{"shape":"rect","x":0,"y":0,"width":0.9,"height":0.25,"color":"#41606b"},{"shape":"rect","x":0,"y":0.43,"width":0.12,"height":0.62,"color":"#28424c"}]},
+        {"id":"phone","kind":"phone","x":0.13,"y":0.64,"width":0.11,"height":0.18,"label":"TRANSFER","display":"$500","displaySequence":["VERIFY","CANCELED"]},
+        {"id":"wallet","kind":"wallet","x":-0.28,"y":0.7,"width":0.12,"height":0.08,"label":"WALLET","display":"$800.00"},
+        {"id":"bank_card","kind":"bank_card","x":-0.12,"y":0.69,"width":0.1,"height":0.07,"label":"BANK"},
+        {"id":"clock","kind":"clock","x":0.36,"y":0.4,"width":0.08,"height":0.08,"display":"NOW"}
+      ],
+      "beats": [
+        {"id":"request","location":"home","seconds":2.5,"shot":"wide","focus":"hero","intent":"The person receives and notices an unexpected transfer request.","cause":"A phone notification appears beside the wallet.","effect":"The person focuses on the phone.","actions":[{"actor":"hero","verb":"look","target":"phone"}]},
+        {"id":"pressure","location":"home","seconds":2.5,"shot":"close","focus":"phone","intent":"The person picks up and studies the unexpected transfer request.","cause":"The $500 request appears before the person has verified who sent it.","effect":"The person pauses before sending.","actions":[{"actor":"hero","verb":"take","target":"phone"},{"actor":"hero","verb":"inspect","target":"phone"}]},
+        {"id":"pause","location":"home","seconds":2.5,"shot":"medium","focus":"hero","intent":"The person recognizes a reason to check first.","cause":"The recipient is unexpected and the amount is substantial to this example.","effect":"Concern replaces the urge to act immediately.","actions":[{"actor":"hero","verb":"react","emotion":"worried"},{"actor":"hero","verb":"wait"}]},
+        {"id":"verify","location":"home","seconds":2.5,"shot":"detail","focus":"bank_card","intent":"The person sets the phone down and chooses to verify through the bank.","cause":"Pausing creates time to check the recipient through a trusted channel.","effect":"The phone changes to a verification step while the wallet remains untouched.","actions":[{"actor":"hero","verb":"place","target":"table"},{"actor":"hero","verb":"take","target":"bank_card"},{"actor":"hero","verb":"press","target":"phone"}]},
+        {"id":"cancel","location":"home","seconds":2.5,"shot":"close","focus":"phone","intent":"The person cancels the unexpected request and checks the wallet.","cause":"The request has not been verified as legitimate.","effect":"The phone shows cancellation and the wallet balance is unchanged.","actions":[{"actor":"hero","verb":"press","target":"phone"},{"actor":"hero","verb":"inspect","target":"wallet"}]},
+        {"id":"safe","location":"home","seconds":2.5,"shot":"medium","focus":"hero","intent":"The person sees that no money left the wallet.","cause":"The transfer was stopped before approval.","effect":"The person visibly relaxes.","actions":[{"actor":"hero","verb":"react","emotion":"relieved"}]}
+      ],
+      "simulation": {"currency":"USD","accounts":[{"id":"cash","cents":80000}],"events":[]},
+      "graph": {"kind":"none","points":[]}
+    },
+    {
+      "version": 2,
+      "topic": "Why diversification can reduce the impact of one asset falling",
+      "title": "Why Investors Spread Risk",
+      "takeaway": "A diversified portfolio can be less exposed to one falling asset than a single-asset position.",
+      "narrative": {"actorGoal":"Compare a portfolio spread across assets with one concentrated in a single asset.","problem":"One kind of asset falls in value.","cause":"The same market drop affects the single-asset position more heavily.","change":"The mixed example falls from $90 to $78 while the single-asset example falls to $54.","result":"The diversified example loses less in this illustrative scenario.","finalImage":"The two portfolios and their different remaining values sit side by side."},
+      "durationSeconds": 15,
+      "facts": [],
+      "locations": [{"id":"office","kind":"office","label":"OFFICE"},{"id":"market","kind":"exchange","label":"MARKET"}],
+      "actors": [{"id":"hero","x":-0.32,"y":0.78,"height":0.3,"emotion":"confident"}],
+      "props": [
+        {"id":"stock","kind":"custom","x":-0.2,"y":0.6,"width":0.12,"height":0.15,"label":"STOCK","components":[{"shape":"rect","x":0,"y":0,"width":0.65,"height":0.75,"color":"#245a68"},{"shape":"line","x":-0.3,"y":0.2,"width":0.6,"height":-0.55,"color":"#ffc861","stroke":0.06}]},
+        {"id":"single_asset","kind":"custom","x":-0.4,"y":0.54,"width":0.1,"height":0.15,"label":"SINGLE","account":"single","components":[{"shape":"rect","x":0,"y":0,"width":0.65,"height":0.75,"color":"#5b3541"},{"shape":"line","x":-0.3,"y":0.2,"width":0.6,"height":-0.55,"color":"#ff7b74","stroke":0.06}]},
+        {"id":"bond","kind":"contract","x":0.06,"y":0.61,"width":0.11,"height":0.14,"label":"BOND"},
+        {"id":"cash_asset","kind":"cash","x":0.3,"y":0.64,"width":0.09,"height":0.09,"label":"CASH"},
+        {"id":"mixed_basket","kind":"basket","x":0.2,"y":0.75,"width":0.2,"height":0.12,"label":"MIXED"},
+        {"id":"mixed_total","kind":"receipt","x":0.2,"y":0.82,"width":0.13,"height":0.12,"label":"MIXED","formula":{"op":"sum","accounts":["stocks","bonds","cash"]}},
+        {"id":"single_total","kind":"receipt","x":-0.28,"y":0.82,"width":0.13,"height":0.12,"label":"ONE ASSET","account":"single"}
+      ],
+      "beats": [
+        {"id":"choice","location":"office","seconds":2.5,"shot":"wide","focus":"hero","intent":"The investor compares several types of holdings with one concentrated holding.","cause":"The two example portfolios begin at the same total value.","effect":"The investor notices the difference in how the money is spread.","actions":[{"actor":"hero","verb":"look","target":"stock"},{"actor":"hero","verb":"look","target":"single_asset"},{"actor":"hero","verb":"take","target":"bond"}]},
+        {"id":"spread","location":"office","seconds":2.5,"shot":"medium","focus":"bond","intent":"The investor places different holdings into the mixed portfolio.","cause":"The investor wants exposure to more than one asset type.","effect":"The mixed basket visibly contains bonds and cash beside the stock holding.","actions":[{"actor":"hero","verb":"walk","to":[0.05,0.78]},{"actor":"hero","verb":"place","target":"mixed_basket"},{"actor":"hero","verb":"take","target":"cash_asset"},{"actor":"hero","verb":"place","target":"mixed_basket"}]},
+        {"id":"market_fall","location":"market","seconds":2.5,"shot":"tracking","focus":"stock","intent":"The stock portion falls while the market changes.","cause":"The illustrative market shock affects the stock holding.","effect":"The mixed portfolio loses value, and the single-stock position drops further.","actions":[{"actor":"hero","verb":"react","emotion":"surprised"},{"actor":"hero","verb":"show_graph","target":"stock"}]},
+        {"id":"mixed_change","location":"market","seconds":2.5,"shot":"compare","focus":"stock","intent":"The investor checks the remaining mixed-portfolio value.","cause":"Only one part of the mixed example fell in this simplified scenario.","effect":"The computed mixed total is $78.","actions":[{"actor":"hero","verb":"inspect","target":"mixed_total"},{"actor":"hero","verb":"wait"}]},
+        {"id":"single_change","location":"market","seconds":2.5,"shot":"detail","focus":"single_total","intent":"The investor compares the single-asset position after the same shock.","cause":"The single-asset example was fully exposed to the falling asset.","effect":"Its computed value is $54, lower than the mixed example.","actions":[{"actor":"hero","verb":"inspect","target":"single_total"},{"actor":"hero","verb":"hide_graph","target":"stock"}]},
+        {"id":"result","location":"market","seconds":2.5,"shot":"medium","focus":"hero","intent":"The investor understands the contrast between the examples.","cause":"The mixed example retained more value after this illustrative shock.","effect":"The investor relaxes while viewing the two totals.","actions":[{"actor":"hero","verb":"react","emotion":"relieved"}]}
+      ],
+      "simulation": {"currency":"USD","accounts":[{"id":"stocks","cents":3000},{"id":"bonds","cents":3000},{"id":"cash","cents":3000},{"id":"single","cents":9000}],"events":[{"id":"mixed_drop","beat":"market_fall","op":"market_move","account":"stocks","cents":-1200,"illustrative":true},{"id":"single_drop","beat":"market_fall","op":"market_move","account":"single","cents":-3600,"illustrative":true}]},
+      "graph": {"kind":"bar","startBeat":"market_fall","endBeat":"single_change","points":[{"label":"Mixed start","value":90,"event":"mixed_drop","formulaAccounts":["stocks","bonds","cash"],"phase":"before"},{"label":"Mixed end","value":78,"event":"mixed_drop","formulaAccounts":["stocks","bonds","cash"]},{"label":"Single start","value":90,"event":"single_drop","account":"single","phase":"before"},{"label":"Single end","value":54,"event":"single_drop","account":"single"}]}
+    }
+  ]
+}

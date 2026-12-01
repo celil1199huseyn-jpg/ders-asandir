@@ -31,6 +31,7 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
   const hands=Array.from({length:2},()=>createRef<Circle>());
   const shoes=Array.from({length:2},()=>createRef<Polygon>());
   const glow=color;
+  let gazeAngle=0;
   parent.add(<Node ref={root} x={x} y={y-GROUND_PIVOT_COMPENSATION}>
     <Line ref={body} closed points={[[-32,-67],[32,-67],[39,-5],[25,21],[-25,21],[-39,-5]]} fill="#17232e" stroke={color} lineWidth={6} shadowColor={glow} shadowBlur={21}/>
     <Circle ref={head} x={0} y={-116} width={72} height={82} fill="#101a24" stroke={color} lineWidth={6} shadowColor={glow} shadowBlur={22}/>
@@ -71,8 +72,16 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
       shoes[0]().position(footL); shoes[1]().position(footR);
       shoes[0]().rotation(Math.atan2(footL[1]-(kneeL[1]),footL[0]-kneeL[0])*180/Math.PI);
       shoes[1]().rotation(Math.atan2(footR[1]-(kneeR[1]),footR[0]-kneeR[0])*180/Math.PI);
-      head().rotation(lean*0.12);
+      head().rotation(lean*0.12+gazeAngle);
     },
+    lookAt(target:Vec) {
+      const localX=target[0]-root().x(),localY=target[1]-(root().y()-116);
+      gazeAngle=Math.max(-28,Math.min(28,Math.atan2(localY,localX)*180/Math.PI));
+      eyeL().position([-14+Math.max(-3,Math.min(3,localX/35)),-121]);
+      eyeR().position([14+Math.max(-3,Math.min(3,localX/35)),-121]);
+      head().rotation(gazeAngle);
+    },
+    setScale(value:number) { root().scale([ACTOR_SCALE*value,ACTOR_SCALE*value]); },
   };
   actor.pose();
   return actor;
