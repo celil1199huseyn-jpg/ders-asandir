@@ -39,11 +39,11 @@ const CashJar:React.FC<{x:number;y:number;fill:number;opacity?:number}> = ({x,y,
 
 export const MinimumPaymentTrap:React.FC=()=>{
  const f=useCurrentFrame();
- const enter=val(f,0,85,35,360);
+ const enter=val(f,0,85,140,360);
  const walk=f<85?f*.25:undefined;
  const close= f<460?val(f,0,130,1,2.1):f<510?val(f,460,510,2.1,1):f<1320?1:f<1510?val(f,1320,1510,1,1.12):f<1810?val(f,1510,1810,1.12,1):1;
- const fx=f<460?val(f,0,130,540,690):f<510?val(f,460,510,690,540):f<1320?540:f<1510?val(f,1320,1510,540,720):f<1810?val(f,1510,1810,720,540):540;
- const fy=f<460?val(f,0,130,970,1020):f<510?val(f,460,510,1020,960):f<1320?960:f<1510?val(f,1320,1510,960,1030):f<1810?val(f,1510,1810,1030,960):960;
+ const fx=f<460?val(f,0,130,540,570):f<510?val(f,460,510,570,540):f<1320?540:f<1510?val(f,1320,1510,540,720):f<1810?val(f,1510,1810,720,540):540;
+ const fy=f<460?val(f,0,130,970,1050):f<510?val(f,460,510,1050,960):f<1320?960:f<1510?val(f,1320,1510,960,1030):f<1810?val(f,1510,1810,1030,960):960;
  const pay=beat(f,370,465);
  const repeat= f>=520&&f<1320;
  const month=repeat?Math.min(4,1+Math.floor((f-520)/200)):0;
@@ -75,7 +75,7 @@ export const MinimumPaymentTrap:React.FC=()=>{
      <rect x="450" y="1200" width="90" height="57" rx="8" fill="#f0dfbb" stroke="#b99469" strokeWidth="4" transform="rotate(-5 495 1228)"/>
      <Label x={495} y={1235} size={12} color="#5b4937">PAY</Label>
     </g>
-    <Statement x={700} y={1050} progress={f<1510?0:beat(f,1510,1800)} balance={balance} due={due} label={f<1510?"MIN DUE":"PAYMENT"}/>
+    <Statement x={570} y={1050} progress={f<1510?0:beat(f,1510,1800)} balance={balance} due={due} label={f<1510?"MIN DUE":"PAYMENT"}/>
     {/* the payment path: wages move to interest first; principal only receives what remains */}
     <g opacity={beat(f,330,395)}>
       <rect x="700" y="690" width="270" height="500" rx="34" fill="#171d31" stroke="#7883a2" strokeWidth="7"/>
