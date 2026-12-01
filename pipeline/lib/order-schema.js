@@ -1,0 +1,20 @@
+export const ENGINE_VERSION='motion-manim-orders-v1';
+export function validateOrder(value){
+ if(!value||typeof value!=='object'||!/^job-[a-zA-Z0-9-]{6,80}$/.test(value.id)||!['finance','lesson'].includes(value.kind))throw new Error('Invalid studio order');
+ if(value.kind==='lesson'&&(!['Riyaziyyat','Fizika','Kimya'].includes(value.subject)||!Number.isInteger(value.grade)||value.grade<1||value.grade>12||!Number.isInteger(value.index)||value.index<0||value.index>10000))throw new Error('Invalid lesson coordinates');
+ if(typeof(value.topic||'')!=='string'||(value.topic||'').length>300)throw new Error('Invalid topic');
+ return {id:value.id,kind:value.kind,topic:value.topic||'',subject:value.subject,grade:value.grade,index:value.index,feedback:String(value.feedback||'').slice(0,1500),parent:String(value.parent||'').slice(0,80)};
+}
+export function authoredLesson(order){
+ if(order.subject!=='Riyaziyyat'||order.grade!==5||order.index!==0)throw new Error('Bu dərs üçün yoxlanmış Motion Canvas + Manim səhnə planı hələ yoxdur. Köhnə renderer işə salınmayacaq.');
+ return {title:'Natural ədədlər və onluq say sistemi',sources:['https://openstax.org/books/prealgebra-2e/pages/1-1-introduction-to-whole-numbers'],steps:[
+  {n:3,say:'Qarşımızda üç əşya var. Hər əşyaya bir ədəd uyğunlaşdıraraq sayırıq: bir, iki, üç. Natural ədədlər əşyaların sayını bildirmək üçün istifadə olunur.'},
+  {n:7,say:'Əşyaların sayı artdıqda saymağa davam edirik. Hər yeni əşya sayı bir vahid artırır. Yeddi əşyanı ayrı-ayrılıqda görə və saya bilərik.'},
+  {n:10,say:'İndi on təklik var. Onluğu yaratmaq üçün həmin on təkliyi bir qrupa yığırıq. Əşyaların ümumi sayı dəyişmir. Yalnız onları qruplaşdırma üsulumuz dəyişir.'},
+  {n:12,say:'Burada bir onluq və iki təklik görürük. Onluqdakı on əşyaya iki əşya da əlavə olunub. Nəticədə on iki alınır. Sağdakı rəqəm təklikləri göstərir.'},
+  {n:20,say:'İki onluqda iyirmi təklik var. Ayrı qalan təklik yoxdur. Buna görə iyirmi ədədinin təkliklər mərtəbəsində sıfır yazılır. Sıfır həmin mərtəbənin boş olduğunu göstərir.'},
+  {n:23,say:'İki onluq və üç təklik birlikdə iyirmi üçdür. Soldakı iki rəqəmi iki təkliyi deyil, iki onluğu bildirir. Rəqəmin qiyməti onun ədəddəki yerindən asılıdır.'},
+  {n:14,say:'İndi özün düşün: bir onluq və dörd təklik hansı ədəddir? Əvvəl onluğu, sonra ayrı təklikləri say. Qısa fasilədən sonra cavabı birlikdə yoxlayacağıq.'},
+  {n:14,say:'Bir onluq on təklikdir. Üzərinə dörd təklik gəldikdə on dörd alınır. Beləliklə, on təklik bir onluq yaradır. Onluqları və təklikləri ayırmaq ədədləri başa düşməyi asanlaşdırır.'}
+ ]};
+}

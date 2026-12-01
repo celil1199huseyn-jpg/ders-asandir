@@ -13,6 +13,9 @@ on:
       - '.github/workflows/animation-proof.yml'
   workflow_dispatch:
     inputs:
+      order:
+        description: 'Validated Telegram studio order JSON; blank runs the existing proof suite'
+        default: ''
       quality:
         description: 'Low-resource preview or final Full HD render'
         type: choice
@@ -55,12 +58,18 @@ jobs:
         env:
           PYTHON: python
           REMOTION_DIR: ${{ github.workspace }}
-        run: node pipeline/animation-proof.js
+          STUDIO_ORDER: ${{ inputs.order }}
+        run: |
+          if [ -n "$STUDIO_ORDER" ]; then
+            node pipeline/order-render.js
+          else
+            node pipeline/animation-proof.js
+          fi
       - name: Save proof renders and contact sheets
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: animation-proof-${{ github.run_id }}
-          path: out/animation-proof/
+          name: ${{ inputs.order != '' && 'studio-order' || 'animation-proof' }}-${{ github.run_id }}
+          path: ${{ inputs.order != '' && 'out/studio-order/' || 'out/animation-proof/' }}
           if-no-files-found: error
           retention-days: 7

@@ -18,7 +18,7 @@ await mkdir(output, { recursive: true });
 const server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), '--config', 'vite.config.ts'], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, VITE_MOTION_STORY: process.env.MOTION_CANVAS_STORY || process.env.VITE_MOTION_STORY || 'decimal' },
+  env: { ...process.env, VITE_LESSON_PLAN:process.env.MOTION_LESSON_PLAN||'', VITE_MOTION_STORY: process.env.MOTION_CANVAS_STORY || process.env.VITE_MOTION_STORY || 'decimal' },
 });
 let browser;
 try {
@@ -54,7 +54,7 @@ try {
   await render.waitFor({ state: 'visible', timeout: 60000 });
   if (pageErrors.length) throw new Error(`Motion Canvas scene failed before render: ${pageErrors.join('; ')}`);
   await render.click();
-  const deadline = Date.now() + 420000;
+  const deadline = Date.now() + Number(process.env.MOTION_RENDER_TIMEOUT_MS||420000);
   let nextReport = Date.now() + 30000;
   let mp4;
   let lastSize = 0;
