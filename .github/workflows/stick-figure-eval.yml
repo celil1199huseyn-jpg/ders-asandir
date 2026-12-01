@@ -39,7 +39,9 @@ jobs:
           npx remotion render stick-figure-eval/entry.tsx FinanceInstallmentsEval out/stick-figure-eval/finance-installments.mp4 --codec h264 --fps 60 --scale 1 --crf 20
       - name: Verify output format and silent track
         run: |
-          ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate,avg_frame_rate -show_entries format=duration -of json out/stick-figure-eval/finance-installments.mp4 > out/stick-figure-eval/ffprobe.json
+          FFMPEG="$(node -p "require('ffmpeg-static')")"
+          FFPROBE="$(node -p "require('ffprobe-static').path")"
+          "$FFPROBE" -v error -show_entries stream=codec_type,width,height,r_frame_rate,avg_frame_rate -show_entries format=duration -of json out/stick-figure-eval/finance-installments.mp4 > out/stick-figure-eval/ffprobe.json
           python - <<'PY'
           import json
           p=json.load(open('out/stick-figure-eval/ffprobe.json'))
@@ -50,7 +52,7 @@ jobs:
           assert float(p['format']['duration'])==15.0,p['format']
           print('Verified 1080x1920, native 60 fps, 15 seconds, no audio stream')
           PY
-          ffmpeg -y -i out/stick-figure-eval/finance-installments.mp4 -vf "select='eq(n,60)+eq(n,240)+eq(n,420)+eq(n,600)+eq(n,780)+eq(n,899)',scale=270:480,tile=3x2" -frames:v 1 out/stick-figure-eval/contact-sheet.jpg
+          "$FFMPEG" -y -i out/stick-figure-eval/finance-installments.mp4 -vf "select='eq(n,60)+eq(n,240)+eq(n,420)+eq(n,600)+eq(n,780)+eq(n,899)',scale=270:480,tile=3x2" -frames:v 1 out/stick-figure-eval/contact-sheet.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: stick-figure-internal-eval-${{ github.run_id }}
