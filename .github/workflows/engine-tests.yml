@@ -1,8 +1,6 @@
 name: Silent finance and animation engine tests
 
 on:
-  push:
-    branches: [autopilot/professional-upgrade-test]
   workflow_dispatch:
     inputs:
       test_set:
