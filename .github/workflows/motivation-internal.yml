@@ -1,0 +1,57 @@
+name: Start With Nothing - internal motivational film
+on:
+  push:
+    branches: [chatgpt/write-access-test]
+    paths:
+      - 'stick-figure-eval/entry-start-with-nothing.tsx'
+      - 'stick-figure-eval/motivation-voice.py'
+      - '.github/workflows/motivation-internal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    if: github.ref == 'refs/heads/chatgpt/write-access-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch approved stick figure kit
+        run: |
+          git clone --filter=blob:none https://github.com/deenukhan/stick-figure-shorts.git stick-figure-eval/upstream
+          git -C stick-figure-eval/upstream checkout 82f0521b72553a602123e1869511215558ad9527
+      - name: Install existing project dependencies
+        run: |
+          npm install --no-audit --no-fund
+          REMOTION_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/remotion/package.json','utf8')).version")
+          npm install --no-audit --no-fund --no-save --package-lock=false "@remotion/google-fonts@$REMOTION_VERSION"
+          npx remotion browser ensure
+          python -m pip install edge-tts
+          test -x "$(node -p "require('ffprobe-static').path")"
+          test -x "$(node -p "require('ffmpeg-static')")"
+      - name: Render approved character animation
+        run: |
+          mkdir -p out/start-with-nothing
+          npx remotion render stick-figure-eval/entry-start-with-nothing.tsx StartWithNothing out/start-with-nothing/visual.mp4 --codec h264 --fps 60 --scale 1 --crf 19 --concurrency 2 --muted
+      - name: Generate and synchronize English voices
+        run: python stick-figure-eval/motivation-voice.py
+      - name: Verify final video and audio
+        run: |
+          FFPROBE=$(node -p "require('ffprobe-static').path")
+          "$FFPROBE" -v error -show_entries stream=codec_type,width,height,avg_frame_rate -show_entries format=duration -of json out/start-with-nothing/Start_With_Nothing.mp4 > out/start-with-nothing/technical.json
+          python -c "import json; d=json.load(open('out/start-with-nothing/technical.json')); v=[s for s in d['streams'] if s['codec_type']=='video'][0]; assert v['width']==1080 and v['height']==1920 and v['avg_frame_rate']=='60/1' and any(s['codec_type']=='audio' for s in d['streams']) and abs(float(d['format']['duration'])-48)<0.1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Start-With-Nothing-internal
+          path: |
+            out/start-with-nothing/Start_With_Nothing.mp4
+            out/start-with-nothing/technical.json
+          if-no-files-found: warn
+          retention-days: 2
