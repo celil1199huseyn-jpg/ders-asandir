@@ -1,0 +1,81 @@
+name: CPU AI unboxing
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'smoke = feasibility test; full = six five-second clips'
+        type: choice
+        options: [smoke, full]
+        default: smoke
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        scene: ${{ fromJSON(inputs.mode == 'full' && '[1,2,3,4,5,6]' || '[1]') }}
+    defaults:
+      run:
+        working-directory: unboxing
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check and extract input assets
+        run: |
+          if [ -f unboxing_cpu_github_actions.zip ]; then
+            unzip -o unboxing_cpu_github_actions.zip 'scenes/*' 'assets/*'
+          fi
+          test -s scenes/${{ matrix.scene }}.png || { echo 'Upload the input ZIP into unboxing/ first'; exit 1; }
+          free -h
+          df -h .
+      - name: Install CPU build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ libwebp-dev libwebm-dev ffmpeg
+      - name: Build CPU engine
+        run: |
+          git clone --depth 1 --recursive https://github.com/leejet/stable-diffusion.cpp engine
+          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON
+          cmake --build engine/build -j 3
+          engine/build/bin/sd-cli --help
+      - name: Generate motion and render
+        run: bash render.sh '${{ matrix.scene }}' '${{ inputs.mode }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scene-${{ matrix.scene }}
+          path: unboxing/out/${{ matrix.scene }}/clip.mp4
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-${{ matrix.scene }}
+          path: unboxing/out/${{ matrix.scene }}/generation.log
+          if-no-files-found: ignore
+  assemble:
+    if: inputs.mode == 'full'
+    needs: generate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scene-*
+          path: clips
+      - run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          for i in {1..6}; do printf "file '%s/clips/scene-%s/clip.mp4'\n" "$PWD" "$i"; done > concat.txt
+          ffmpeg -v error -f concat -safe 0 -i concat.txt -c copy -movflags +faststart unboxing.mp4
+          python3 - <<'PY'
+          import subprocess,json
+          d=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json','unboxing.mp4']))
+          v=d['streams'][0]
+          assert (v['width'],v['height'])==(1080,1920)
+          assert v['r_frame_rate']=='60/1'
+          assert int(v['nb_frames'])==1800
+          assert abs(float(d['format']['duration'])-30)<.05
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unboxing-30s-60fps
+          path: unboxing.mp4
+          if-no-files-found: error
