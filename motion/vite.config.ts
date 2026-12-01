@@ -7,6 +7,6 @@ const motionCanvas = motionCanvasModule.default || motionCanvasModule;
 const ffmpeg = ffmpegModule.default || ffmpegModule;
 
 export default defineConfig({
-  plugins: [motionCanvas({ project: './src/project.ts' }), ffmpeg()],
+  plugins: [motionCanvas({ project: './src/project.ts', output: process.env.MOTION_OUTPUT_DIR || './output' }), ffmpeg()],
   server: { host: '127.0.0.1', port: 9000, strictPort: true },
 });

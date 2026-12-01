@@ -59,8 +59,8 @@ export function createStickRig(parent: Node, x: number, y: number, color: string
       const footL=p.leftFoot??[-27+(walking?gait*28:0),125-(walking?Math.max(0,gait)*22:0)];
       const footR=p.rightFoot??[27-(walking?gait*28:0),125-(walking?Math.max(0,-gait)*22:0)];
       const handSwing=walking?gait*11:0;
-      const handL=p.leftHand??[-38-handSwing,30+(walking?Math.cos(phase)*3:0)];
-      const handR=p.rightHand??[38+handSwing,30-(walking?Math.cos(phase)*3:0)];
+      const handL=p.leftHand??[-34-handSwing,53+(walking?Math.cos(phase)*3:0)];
+      const handR=p.rightHand??[34+handSwing,53-(walking?Math.cos(phase)*3:0)];
       // The canvas y-axis points down: positive bend moves the left-side elbow outward,
       // while the right-side elbow and knee require the opposite sign to avoid crossed limbs.
       const elbowL=solveTwoBone(shoulderL,handL,58,58,1), elbowR=solveTwoBone(shoulderR,handR,58,58,-1);

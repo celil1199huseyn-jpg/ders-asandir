@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "topic": "Subscription creep",
+  "title": "Small Subscriptions Add Up",
+  "takeaway": "Several small recurring charges can quietly reduce the money available for essentials; reviewing and canceling unused services stops future charges.",
+  "durationSeconds": 12,
+  "narrative": {
+    "actorGoal": "Keep enough money for the month",
+    "problem": "Small recurring charges steadily reduce the balance",
+    "cause": "Three enabled subscriptions charge the account automatically",
+    "change": "The character notices the repeated charges and cancels unused services",
+    "result": "The remaining balance stops falling from those subscriptions",
+    "finalImage": "The character closes the phone and keeps the remaining money for essentials"
+  },
+  "facts": [],
+  "locations": [{"id":"home","kind":"home","label":"HOME"}],
+  "actors": [{"id":"hero","x":-0.05,"y":0.76,"height":0.30,"emotion":"neutral"}],
+  "props": [
+    {"id":"wallet","kind":"wallet","x":-0.37,"y":0.74,"width":0.12,"height":0.09,"location":"home","label":"WALLET","account":"cash"},
+    {"id":"phone","kind":"phone","x":0.27,"y":0.67,"width":0.12,"height":0.20,"location":"home","label":"AUTO-PAY","display":"ACTIVE","displaySequence":["-$10","-$15","-$12","PAUSED"]}
+  ],
+  "beats": [
+    {"id":"start","location":"home","seconds":1.6,"shot":"wide","focus":"hero","intent":"Establish the person and the money they need for the month","cause":"The person has a limited starting balance","effect":"The wallet balance is visible before recurring charges begin","actions":[{"actor":"hero","verb":"look","target":"wallet"},{"actor":"hero","verb":"react","emotion":"confident"}]},
+    {"id":"first-charge","location":"home","seconds":2.0,"shot":"medium","focus":"phone","intent":"Show the first recurring subscription charge","cause":"An enabled service bills automatically","effect":"The phone shows a charge and the wallet balance falls to $110","actions":[{"actor":"hero","verb":"look","target":"phone"},{"actor":"hero","verb":"tap","target":"phone"},{"actor":"hero","verb":"wait","event":"charge-one"}]},
+    {"id":"second-charge","location":"home","seconds":2.0,"shot":"close","focus":"phone","intent":"Show another small charge arriving later","cause":"A second enabled subscription also renews","effect":"The balance falls again to $95","actions":[{"actor":"hero","verb":"inspect","target":"phone"},{"actor":"hero","verb":"tap","target":"phone"},{"actor":"hero","verb":"wait","event":"charge-two"}]},
+    {"id":"third-charge","location":"home","seconds":2.0,"shot":"detail","focus":"wallet","intent":"Reveal the combined effect on available money","cause":"A third recurring charge leaves the account","effect":"The balance reaches $83 and the character becomes worried","actions":[{"actor":"hero","verb":"look","target":"wallet"},{"actor":"hero","verb":"wait","event":"charge-three"},{"actor":"hero","verb":"react","emotion":"worried"}]},
+    {"id":"cancel","location":"home","seconds":2.0,"shot":"close","focus":"phone","intent":"Make the character actively stop unused renewals","cause":"The person reviews the phone and sees the repeating charges","effect":"The subscription controls switch to paused","actions":[{"actor":"hero","verb":"reach","target":"phone"},{"actor":"hero","verb":"tap","target":"phone"},{"actor":"hero","verb":"tap","target":"phone"},{"actor":"hero","verb":"react","emotion":"relieved"}]},
+    {"id":"result","location":"home","seconds":2.4,"shot":"medium","focus":"hero","intent":"End with the remaining money protected for essentials","cause":"The unused subscriptions are paused","effect":"The balance remains $83 and the person calmly puts the phone away","actions":[{"actor":"hero","verb":"look","target":"wallet"},{"actor":"hero","verb":"react","emotion":"confident"},{"actor":"hero","verb":"wait"}]}
+  ],
+  "simulation": {
+    "currency":"USD",
+    "accounts":[{"id":"cash","cents":12000}],
+    "events":[
+      {"id":"charge-one","beat":"first-charge","op":"fee","account":"cash","cents":1000,"illustrative":true},
+      {"id":"charge-two","beat":"second-charge","op":"fee","account":"cash","cents":1500,"illustrative":true},
+      {"id":"charge-three","beat":"third-charge","op":"fee","account":"cash","cents":1200,"illustrative":true}
+    ]
+  },
+  "graph":{"kind":"none","points":[]}
+}
