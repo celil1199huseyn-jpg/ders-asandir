@@ -7,7 +7,7 @@
 import { fetchGemini, geminiConfigured, geminiKeysExhausted } from './gemini-keys.js';
 export { geminiConfigured };
 export const GEMINI_MODELS = (process.env.GEMINI_MODELS ||
-  'gemini-3.1-flash-lite,gemini-3.5-flash-lite')
+  'gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-3.5-flash-lite')
   .split(',').map((m) => m.trim()).filter(Boolean);
 const dead = new Set(); // models that 404'd or ran out of quota this process
 

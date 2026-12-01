@@ -1,0 +1,17 @@
+import fs from 'node:fs/promises';
+import {createRequire} from 'node:module';
+const sharp=createRequire('C:/Users/Ferid/youtube-autopilot/backend/package.json')('sharp');
+const dir='C:/Users/Ferid/Desktop/AUTOPILOT_RESULTS/production-format-proof';
+const actor=`<g stroke="#ffc861" stroke-width="16" stroke-linecap="round" fill="none"><circle cx="210" cy="330" r="48" fill="#10202e" stroke-width="8"/><path d="M210 385V500 M210 420L290 455 M210 420L150 475 M210 500L170 610 M210 500L265 610"/></g>`;
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 720 1280"><defs><radialGradient id="g"><stop stop-color="#214660"/><stop offset="1" stop-color="#07111c"/></radialGradient></defs><rect width="720" height="1280" fill="url(#g)"/><path d="M0 650H720" stroke="#7b99a7" stroke-width="5"/>${actor}<rect x="380" y="320" width="170" height="210" rx="35" fill="#163839" stroke="#9ae4c9" stroke-width="10"/><path d="M405 305H525" stroke="#9ae4c9" stroke-width="15"/><g fill="#ffc861" stroke="#ffebbc" stroke-width="4"><circle cx="420" cy="470" r="20"/><circle cx="465" cy="470" r="20"/><circle cx="510" cy="470" r="20"/></g><g transform="translate(190 850)" stroke="#70e8ff" stroke-width="8" fill="none"><circle cy="100" r="70"/><circle cx="270" cy="100" r="70"/><path d="M0 100L100 -20L270 100H0L190 -30L270 100M80 -40H130"/></g></svg>`;
+const lesson=`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#07111c"/><circle cx="460" cy="420" r="370" fill="#173249"/><g transform="translate(250 0) scale(1.2)">${actor}</g><rect x="920" y="230" width="90" height="470" rx="15" fill="#233744" stroke="#70e8ff" stroke-width="10"/><path d="M720 390H880M720 390l40 -25M720 390l40 25M880 450H720M880 450l-40 -25M880 450l-40 25" stroke="#ffc861" stroke-width="12" fill="none"/><text x="500" y="150" font-family="DejaVu Sans" font-size="85" fill="#fff4dd">F₁ = −F₂</text><rect x="390" y="735" width="470" height="35" rx="15" fill="#274b57" stroke="#70e8ff" stroke-width="8"/></svg>`;
+for(const [name,source] of [['finance-cover',svg],['lesson-thumbnail',lesson]]){
+ await fs.writeFile(`${dir}/${name}.svg`,source);
+ await sharp(Buffer.from(source)).jpeg({quality:95}).toFile(`${dir}/${name}.jpg`);
+}
+await fs.writeFile(`${dir}/metadata.json`,JSON.stringify({
+ finance:{projectId:'finance-format-46550660473',title:'A Small Emergency Fund Can Save Your Day',description:'A silent visual story about earning, saving a small reserve, and using it for an unexpected bicycle repair. Educational illustration, not personalized financial advice.',tags:['emergency fund','saving money','money habits','financial education'],hashtags:['#SavingMoney','#EmergencyFund','#Shorts'],cover:'finance-cover.jpg'},
+ lesson:{projectId:'physics-format-46550660473',title:'Divarı itələyəndə niyə geri sürüşürük?',description:'Nyutonun üçüncü qanununun qısa vizual nümunəsi: qüvvələr bərabər və əks istiqamətlidir, müxtəlif cisimlərə təsir edir.',tags:['fizika','qüvvə','Nyutonun üçüncü qanunu'],thumbnail:'lesson-thumbnail.jpg',isLongLesson:false},
+ short:{parentProjectId:'physics-format-46550660473',title:'Divar səni necə geri itələyir?',description:'Qarşılıqlı təsirdə iki cisim bir-birinə əks istiqamətli qüvvə göstərir. Tam dərs hələ paylaşılmayıb.',tags:['fizika','qüvvə','Shorts'],hashtags:['#Fizika','#Shorts'],publishBlockedUntilParent:true}
+},null,2));
+console.log('Designed covers and metadata saved');

@@ -26,3 +26,6 @@ frontend/data.json
 motion/node_modules/
 AUTOPILOT_RESULTS/
 motion/output/
+
+studio/.staging-secret
+studio/.staging-test-result.json
