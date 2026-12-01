@@ -23,7 +23,7 @@ const Bill=({x,y,r,s}:{x:number;y:number;r:number;s:number})=><g transform={`tra
 const Film:React.FC=()=>{const f=useCurrentFrame(),t=f/60;
 const ps=[interp(t,motK),interp(t,egoK),clamp((t-3)/36)*16];
 const fallingM=(t>=7&&t<8.2)||(t>=13.2&&t<14.5)||(t>=23&&t<24.3)||(t>=32&&t<33.3);
-const fallingE=t>=34&&t<39,restM=t>=33.3&&t<43,crawlE=t>=23&&t<34,restE=t>=10&&t<23;
+const fallingE=t>=34&&t<39,restM=t>=33.3&&t<43,crawlE=t>=23&&t<34,attemptE=(t>=11.4&&t<13)||(t>=14.1&&t<15.5)||(t>=17&&t<18.6),restE=t>=10&&t<23&&!attemptE;
 const final=t>=51,shake=t>=53&&t<55.5,hug=t>=55.5;
 return <AbsoluteFill style={{background:"#15283a"}}><svg width={W} height={H} viewBox="0 0 1080 1920">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stopColor="#344f68"/><stop offset="1" stopColor="#101e2c"/></linearGradient><radialGradient id="win"><stop stopColor="#ffdc88" stopOpacity=".67"/><stop offset="1" stopColor="#ffdc88" stopOpacity="0"/></radialGradient><linearGradient id="stage" x2="0" y2="1"><stop stopColor="#8ab0a8"/><stop offset="1" stopColor="#3a6e70"/></linearGradient></defs>
@@ -39,8 +39,8 @@ return <AbsoluteFill style={{background:"#15283a"}}><svg width={W} height={H} vi
 const p=ps[j],fall=j===0?fallingM:j===1?fallingE:false,rest=j===0?restM:j===1?restE||t>=39:false,crawl=j===1&&crawlE;
 const done=j===2?t>=39:j===0?t>=51:false;
 let x=stepX(j,p),y=feetY(p)-24,s=.47-p*.003;
-if(j===2&&t>=39)x=interp(t,[[39,x],[47,700],[53,642],[55.5,626],[57,602],[60,602]]);
-if(j===0&&final)x=interp(t,[[51,x],[53,502],[55.5,498],[57,480],[60,480]]);
+if(j===2&&t>=39)x=interp(t,[[39,x],[47,700],[53,630],[55.5,630],[57,602],[60,602]]);
+if(j===0&&final)x=interp(t,[[51,x],[53,506],[55.5,506],[57,480],[60,480]]);
 if(j===0&&restM)y=feetY(p)-24;
 const moving=!rest&&!done&&t>=3&&!fall&&!crawl;
 const roll=fall?(j===1?(t-34)*-180:Math.sin((t-(t>=32?32:t>=23?23:t>=13.2?13.2:7))*3.0)*-75):0;
@@ -50,7 +50,7 @@ const poseH=rest?120:crawl?135:190;
 const labelY=y-poseH-24-(fall?35:0);
 return <g key={j}>
 {fall&&[0,1,2].map(k=><path key={k} d={`M${x-60-k*14} ${y-100-k*25}l-18 -34`} stroke={colors[j]} strokeWidth="6" strokeLinecap="round" opacity=".6"/>)}
-{hug&&j!==1?posed(x,y,s,j,f,"hug",j===2?-1:1):shake&&j!==1?posed(x,y,s,j,f,"shake",j===2?-1:1):crawl?posed(x,y,s,j,f,"crawl",1,t*8):rest?posed(x,y,s,j,f,"sit",1):<g transform={`translate(${x} ${y}) rotate(${roll})`}><Figure x={0} y={0} s={s} facing={j===2&&done?-1:1} coat={colors[j]} coatDark={dark[j]} mood={mood} walk={moving?(j===2?t*8:j===1?t*15:t*11):0} bob={moving?Math.abs(Math.sin(t*(j===2?8:12)))*8:0} armL={fall?-135:done?120:-10} armR={fall?145:done?115:35} elbowR={moving?18:0} blink={blinkAt(Math.floor(f/2),j)} look={rest?[9,-8]:[8,-5]} sweat={j===1&&t>9&&t<39?.9:0}/></g>}
+{hug&&j!==1?posed(x,y,s,j,f,"hug",j===2?-1:1):shake&&j!==1?posed(x,y,s,j,f,"shake",j===2?-1:1):crawl?posed(x,y,s,j,f,"crawl",1,t*8):rest?posed(x,y,s,j,f,"sit",1):<g transform={`translate(${x} ${y}) rotate(${roll})`}><Figure x={0} y={0} s={s} facing={j===2&&done?-1:1} coat={colors[j]} coatDark={dark[j]} mood={mood} walk={moving?(j===2?t*8:j===1?t*15:t*11):0} bob={moving?Math.abs(Math.sin(t*(j===2?8:12)))*8:0} armL={fall?-135:done?120:-10} armR={fall?145:done?115:j===1&&attemptE?105:35} elbowR={moving?18:0} blink={blinkAt(Math.floor(f/2),j)} look={rest?[9,-8]:[8,-5]} sweat={j===1&&t>9&&t<39?.9:0}/></g>}
 {!(hug||shake)||j===1?label(x,labelY,names[j],colors[j],28):null}
 {j===2&&done&&label(x,y-265,"WON","#ffe09a",38)}
 </g>})}
