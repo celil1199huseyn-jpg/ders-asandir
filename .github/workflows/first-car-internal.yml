@@ -32,9 +32,14 @@ jobs:
         run: |
           mkdir -p out/first-car
           npx remotion render stick-figure-eval/entry-first-car.tsx FirstCarDebtTrap out/first-car/First_Car_Debt_Trap.mp4 --codec h264 --fps 60 --scale 1 --crf 19 --concurrency 2 --muted
-          ffprobe -v error -show_entries stream=codec_type,width,height,avg_frame_rate -show_entries format=duration -of json out/first-car/First_Car_Debt_Trap.mp4 > out/first-car/technical.json
+      - name: Verify video using installed ffprobe-static
+        run: |
+          FFPROBE=$(node -p "require('ffprobe-static').path")
+          test -x "$FFPROBE"
+          "$FFPROBE" -v error -show_entries stream=codec_type,width,height,avg_frame_rate -show_entries format=duration -of json out/first-car/First_Car_Debt_Trap.mp4 > out/first-car/technical.json
           python -c "import json; d=json.load(open('out/first-car/technical.json')); s=d['streams']; assert len(s)==1 and s[0]['codec_type']=='video' and s[0]['width']==1080 and s[0]['height']==1920 and s[0]['avg_frame_rate']=='60/1' and abs(float(d['format']['duration'])-60)<0.1"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: First-Car-Debt-Trap-internal
           path: out/first-car/
