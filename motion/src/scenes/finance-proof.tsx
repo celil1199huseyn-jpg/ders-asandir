@@ -33,20 +33,20 @@ export default makeScene2D(function* (view){
     </Node>
     <Rect ref={lid} x={-20} y={-74} width={108} height={17} radius={7} fill="#b8f5e8" stroke={MINT} lineWidth={4}/>
     {/* road bicycle and emergency repair */}
-    <Node ref={bike} x={485} y={250}>
+    <Node ref={bike} x={485} y={194} scale={0.9}>
       <Circle x={-148} y={82} size={150} stroke="#95acb6" lineWidth={8} fill="#111923"/>
       <Circle ref={wheel} x={148} y={82} size={150} stroke="#95acb6" lineWidth={8} fill="#111923"/>
       <Line points={[[-148,82],[-56,-50],[148,82],[-148,82],[65,-55],[148,82]]} stroke="#5abbd0" lineWidth={11} lineCap="round" lineJoin="round" shadowColor={CYAN} shadowBlur={13}/>
       <Line points={[[44,-56],[89,-56]]} stroke="#d3e3e8" lineWidth={10} lineCap="round"/>
       <Line points={[[-78,-76],[-34,-76]]} stroke="#d3e3e8" lineWidth={10} lineCap="round"/>
-      <Rect x={-60} y={-145} width={92} height={16} radius={7} fill="#a9d7df"/>
+      <Rect x={-60} y={-76} width={92} height={16} radius={7} fill="#a9d7df"/>
     </Node>
     <Node x={795} y={250}>
       <Rect x={0} y={196} width={128} height={84} radius={9} fill="#203936" stroke={MINT} lineWidth={5}/>
       <Circle x={-30} y={140} size={44} fill="#67c77e"/><Circle x={22} y={140} size={42} fill="#ef9e69"/>
       <Line ref={wrench} points={[[-58,50],[-20,20],[18,56]]} stroke="#d7e6e9" lineWidth={12} lineCap="round"/>
     </Node>
-    <Circle ref={patch} x={635} y={376} size={80} fill="#ff536a" opacity={0} shadowColor="#ff536a" shadowBlur={35}/>
+    <Circle ref={patch} x={618} y={268} size={72} fill="#ff536a" opacity={0} shadowColor="#ff536a" shadowBlur={35}/>
     {pay.map((r,i)=><Circle key={`wage-coin-${i}`} ref={r} x={-548+i*38} y={235} size={30} fill={GOLD} stroke="#fff2ce" lineWidth={4} shadowColor={GOLD} shadowBlur={20}/>) }
   </>);
   const hero=createStickRig(cam(),-870,230,GOLD); hero.pose();
@@ -62,28 +62,29 @@ export default makeScene2D(function* (view){
   // Shot B — deliberate allocation: most coins go into a visible reserve jar.
   yield* tween(1.05,t=>hero.pose({x:-610+350*smooth(t),phase:t*6,lean:4,squash:-Math.sin(t*Math.PI)*.18}));
   const saving=pay.slice(0,3), startCoins=saving.map(c=>[c().x(),c().y()]);
-  yield* all(tween(.75,t=>{const q=smooth(t); hero.pose({x:-260,phase:0,crouch:.5*q,lean:10*q,rightHand:[48+22*q,-40-12*q],leftHand:[-44,-10]}); saving.forEach((c,i)=>c().position(point(startCoins[i],[-58+i*38,102],q)));}),lid().rotation(-28,.75),jar().scale([1.03,1.08],.75));
+  yield* all(tween(.75,t=>{const q=smooth(t); hero.pose({x:-260,phase:0,crouch:.25*q,lean:10*q,rightHand:[48+22*q,-40-12*q],leftHand:[-44,-10]}); saving.forEach((c,i)=>c().position(point(startCoins[i],[-58+i*38,102],q)));}),lid().rotation(-28,.75),jar().scale([1.03,1.08],.75));
   yield* all(tween(.35,t=>saving.forEach(c=>c().opacity(1-smooth(t)))),...reserve.slice(0,3).map(c=>c().opacity(1,.35)));
-  yield* all(lid().rotation(0,.35),jar().scale(1,.35),tween(.38,t=>hero.pose({x:-260,phase:0,crouch:.5*(1-smooth(t)),rightHand:[70,8],leftHand:[-45,-5]})));
+  yield* all(lid().rotation(0,.35),jar().scale(1,.35),tween(.38,t=>hero.pose({x:-260,phase:0,crouch:.25*(1-smooth(t)),rightHand:[70,8],leftHand:[-45,-5]})));
   yield* waitFor(.3);
 
   // Shot C — ride, puncture, anticipation and a weighted stumble (no impact cut).
-  yield* all(cam().position([260,0],1.0),tween(1.1,t=>hero.pose({x:-260+600*smooth(t),phase:t*8,lean:8,squash:-.18*Math.sin(Math.PI*t)})),bike().position([485,250],1));
-  yield* all(tween(.28,t=>hero.pose({x:340+18*smooth(t),phase:0,lean:-15*smooth(t),crouch:.45*smooth(t),leftHand:[48,-55],rightHand:[78,-70],squash:-.12*smooth(t)})),wheel().scale(.62,.24),patch().opacity(.65,.24),cam().scale(stageScale*1.035,.24));
-  yield* all(tween(.68,t=>hero.pose({x:370+70*smooth(t),phase:t*4,lean:-28*(1-smooth(t)),crouch:.85*(1-smooth(t)),leftHand:[-62,-58+50*smooth(t)],rightHand:[92,-78+100*smooth(t)],leftFoot:[-80,115],rightFoot:[90,92],squash:-.35*Math.sin(Math.PI*t)})),cam().position([320,10],.68));
-  hero.pose({x:440,y:230,phase:0,crouch:.35,leftHand:[-42,-20],rightHand:[72,-12]});
+  yield* all(cam().position([260,0],1.2),tween(1.2,t=>hero.pose({x:-260+640*smooth(t),y:230,phase:t*6,lean:5,squash:-.08*Math.sin(Math.PI*t)})),bike().position([485,194],1.2));
+  yield* all(tween(.55,t=>{const q=smooth(t);hero.pose({x:380+74*q,y:230-88*q,phase:0,lean:3*(1-q),leftHand:[70*q,-2+20*q],rightHand:[95*q,-2+20*q],leftFoot:[-27-38*q,125-27*q],rightFoot:[27+55*q,125-12*q]});}),bike().rotation(-1.5,.55));
+  yield* all(tween(.28,t=>hero.pose({x:454+8*smooth(t),y:142,phase:0,lean:-7*smooth(t),leftHand:[70,18],rightHand:[95,18],leftFoot:[-65,75],rightFoot:[80,91],squash:-.06*Math.sin(Math.PI*t)})),wheel().scale(.62,.24),patch().opacity(.65,.24),cam().scale(stageScale*1.035,.24));
+  yield* all(tween(.68,t=>{const q=smooth(t);hero.pose({x:462+38*q,y:142+88*q,phase:0,lean:-8*(1-q),crouch:.12*Math.sin(Math.PI*q),leftHand:[-48,-2],rightHand:[84,42],leftFoot:[-35,125],rightFoot:[40,125],squash:-.04*Math.sin(Math.PI*t)});}),cam().position([320,10],.68));
+  hero.pose({x:500,y:230,phase:0,crouch:.1,leftHand:[-48,-2],rightHand:[84,42],leftFoot:[-35,125],rightFoot:[40,125]});
   yield* patch().opacity(.85,.18);
   yield* waitFor(.28);
 
   // Shot D — the reserve jar is opened; saved coins cross the frame and solve the repair.
   yield* all(cam().position([-70,0],.9),cam().scale(stageScale,.7),tween(.9,t=>hero.pose({x:440-590*smooth(t),phase:t*5,lean:4})),jar().scale(1.08,.7));
-  yield* all(tween(.58,t=>{const q=smooth(t); hero.pose({x:-150,phase:0,crouch:.65*q,lean:8*q,leftHand:[-45,-10],rightHand:[42,-45-28*q]});}),lid().rotation(-30,.58));
+  yield* all(tween(.58,t=>{const q=smooth(t); hero.pose({x:-150,phase:0,crouch:.3*q,lean:8*q,leftHand:[-45,-10],rightHand:[42,-45-28*q]});}),lid().rotation(-30,.58));
   const savedWorld=[[-58,102],[-20,102],[18,102]], handWorld=[[-100,285],[-72,276],[-44,284]], spent=pay.slice(0,3);
-  yield* tween(.45,t=>{const q=smooth(t); hero.pose({x:-150,phase:0,crouch:.45,rightHand:[42,-45],leftHand:[-45,-10]}); spent.forEach((c,i)=>{c().position(point(savedWorld[i],handWorld[i],q));c().opacity(q);}); reserve.slice(0,3).forEach(c=>c().opacity(1-q));});
+  yield* tween(.45,t=>{const q=smooth(t); hero.pose({x:-150,phase:0,crouch:.22,rightHand:[42,-45],leftHand:[-45,-10]}); spent.forEach((c,i)=>{c().position(point(savedWorld[i],handWorld[i],q));c().opacity(q);}); reserve.slice(0,3).forEach(c=>c().opacity(1-q));});
   yield* all(tween(.9,t=>{const q=smooth(t); hero.pose({x:-150+660*q,phase:q*8,lean:12*(1-q),rightHand:[70,-45],leftHand:[-38,-5]}); spent.forEach((c,i)=>c().position([-100+660*q+i*28,285+(i%2)*8]));}),cam().position([230,0],.9));
   yield* all(tween(.55,t=>{const q=smooth(t); spent.forEach((c,i)=>{c().position([740+i*28,282+(i%2)*8]);c().opacity(1-q);});}),wheel().scale(1,.45),patch().opacity(0,.35),wrench().rotation(-12,.4));
-  hero.pose({x:510,y:230,phase:0,leftHand:[-75,-25],rightHand:[65,-30]});
+  hero.pose({x:500,y:230,phase:0,leftHand:[-48,-2],rightHand:[84,42],leftFoot:[-35,125],rightFoot:[40,125]});
   yield* relief.root().opacity(1,.3);
-  yield* all(tween(1.1,t=>hero.pose({x:510+150*smooth(t),y:155,crouch:.45,phase:t*9,lean:2,leftHand:[82,-34],rightHand:[114,-46]})),bike().position([485+150,250],1.1),cam().position([-660*stageScale,0],1.1),cam().scale(stageScale*.94,1.1),relief.root().opacity(0,1.1));
+  yield* all(tween(1.1,t=>hero.pose({x:465+150*smooth(t),y:142,phase:t*6,lean:2,leftHand:[70,18],rightHand:[95,18],leftFoot:[-65,75],rightFoot:[80,91]})),bike().position([485+150,194],1.1),cam().position([-615*stageScale,0],1.1),cam().scale(stageScale*.94,1.1),relief.root().opacity(0,1.1));
   yield* waitFor(.55);
 });
