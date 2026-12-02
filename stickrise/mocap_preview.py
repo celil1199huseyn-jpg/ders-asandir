@@ -80,8 +80,11 @@ print("Frames:",count,"source dt:",dt,"joints:",len(nodes),flush=True)
 
 bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
 scene=bpy.context.scene
-scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=6
-scene.cycles.use_denoising=True
+scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=32
+scene.cycles.use_denoising=False
+for layer in scene.view_layers:
+    if hasattr(layer.cycles, 'use_denoising'):
+        layer.cycles.use_denoising=False
 scene.render.resolution_x=540;scene.render.resolution_y=960;scene.render.resolution_percentage=100
 scene.render.fps=fps;scene.frame_start=1;scene.frame_end=count
 scene.world.color=(0.12,0.12,0.12)
