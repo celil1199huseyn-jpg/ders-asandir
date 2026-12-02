@@ -1,0 +1,37 @@
+name: StickRise mocap preview
+on:
+  push:
+    branches: [stickrise-mocap-test]
+    paths:
+      - 'stickrise/**'
+      - '.github/workflows/stickrise-mocap-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/stickrise-mocap-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CPU tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+      - name: Render genuine captured motion
+        run: |
+          sed -i 's/Vector(map(float,t\[idx+1:idx+4\]))/Vector(list(map(float,t[idx+1:idx+4])))/' stickrise/mocap_preview.py
+          blender --background --factory-startup --python-exit-code 1 --python stickrise/mocap_preview.py
+      - name: Encode and validate preview
+        run: |
+          ffmpeg -v error -y -framerate 60 -i stickrise-output/frame_%04d.png -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p stickrise-output/StickRise_Mocap_Test.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration -of json stickrise-output/StickRise_Mocap_Test.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickRise-Mocap-Test
+          path: |
+            stickrise-output/StickRise_Mocap_Test.mp4
+            stickrise-output/mocap_preview.blend
+          retention-days: 3
+          if-no-files-found: error
