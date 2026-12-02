@@ -1,0 +1,63 @@
+name: StickRise episode 2
+on:
+  push:
+    branches: [stickrise-mocap-test]
+    paths:
+      - 'stickrise_episode2/**'
+      - '.github/workflows/stickrise-episode2.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shot: [1, 2, 3, 4]
+    env:
+      STICKRISE_SHOT: ${{ matrix.shot }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CPU tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+      - name: Render measured human motion
+        run: blender --background --factory-startup --python-exit-code 1 --python stickrise_episode2/render.py
+      - name: Encode shot
+        run: |
+          ffmpeg -v error -y -framerate 60 -i episode2-output/frame_%04d.png -c:v libx264 -preset fast -crf 17 -pix_fmt yuv420p episode2-output/shot${STICKRISE_SHOT}.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration -of json episode2-output/shot${STICKRISE_SHOT}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: episode2-shot-${{ matrix.shot }}
+          path: episode2-output/shot${{ matrix.shot }}.mp4
+          retention-days: 3
+          if-no-files-found: error
+  assemble:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: episode2-shot-*
+          merge-multiple: true
+          path: shots
+      - name: Assemble and validate final silent MP4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          cd shots
+          printf "file 'shot1.mp4'\nfile 'shot2.mp4'\nfile 'shot3.mp4'\nfile 'shot4.mp4'\n" > order.txt
+          ffmpeg -v error -y -f concat -safe 0 -i order.txt -vf scale=1080:1920:flags=lanczos -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart -an StickRise_Episode2.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration -of json StickRise_Episode2.mp4
+          python -c 'import json,subprocess; d=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json","StickRise_Episode2.mp4"])); s=d["streams"][0]; assert s["width"]==1080 and s["height"]==1920 and s["r_frame_rate"]=="60/1" and 11.7<float(d["format"]["duration"])<11.9 and len(d["streams"])==1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickRise-Episode2-Final
+          path: shots/StickRise_Episode2.mp4
+          retention-days: 5
+          if-no-files-found: error
