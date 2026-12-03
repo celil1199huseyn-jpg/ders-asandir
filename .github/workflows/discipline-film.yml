@@ -1,0 +1,79 @@
+name: Discipline film - controlled 3D animation
+on:
+  push:
+    branches: [chatgpt/write-access-test]
+    paths:
+      - 'discipline-film/**'
+      - '.github/workflows/discipline-film.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: discipline-film
+  cancel-in-progress: true
+jobs:
+  render:
+    if: github.ref == 'refs/heads/chatgpt/write-access-test'
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0,1,2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: discipline-film
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install previously verified engine versions
+        run: |
+          npm init -y
+          npm install --no-audit --no-fund --save-exact three@0.186.1 github:PabloMesquida/three-procedural-locomotion#v0.11.1 @dimforge/rapier3d-compat@0.19.0 vite@6.1.0 playwright@1.51.1
+          git clone --depth 1 --branch v0.11.1 https://github.com/PabloMesquida/three-procedural-locomotion.git /tmp/locomotion
+          mkdir -p public
+          cp /tmp/locomotion/modelos/human_mix_propio.glb public/human.glb
+          npx playwright install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - name: Render native 60 fps segment
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 > /tmp/discipline-vite.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node capture.mjs ${{ matrix.chunk }}
+          ffmpeg -hide_banner -loglevel error -framerate 60 -i frames/%05d.jpg -c:v libx264 -threads 4 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart part-${{ matrix.chunk }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discipline-part-${{ matrix.chunk }}
+          path: |
+            discipline-film/part-${{ matrix.chunk }}.mp4
+            discipline-film/motion.json
+          retention-days: 2
+  final:
+    needs: render
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: discipline-part-*
+          path: parts
+          merge-multiple: false
+      - name: Assemble and verify final MP4
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          printf "file '%s'\n" parts/discipline-part-0/part-0.mp4 parts/discipline-part-1/part-1.mp4 parts/discipline-part-2/part-2.mp4 > segments.txt
+          ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i segments.txt -c copy -movflags +faststart Discipline_3D.mp4
+          ffprobe -v error -show_entries stream=width,height,avg_frame_rate,codec_type -show_entries format=duration -of json Discipline_3D.mp4 > technical.json
+          python -c "import json;d=json.load(open('technical.json'));v=d['streams'][0];assert v['width']==720 and v['height']==1280 and v['avg_frame_rate']=='60/1' and len(d['streams'])==1 and abs(float(d['format']['duration'])-30)<0.1"
+          ffmpeg -hide_banner -loglevel error -i Discipline_3D.mp4 -vf "fps=1/2,scale=180:320,tile=5x3" -frames:v 1 review.jpg
+          cp parts/discipline-part-0/motion.json motion.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Discipline-3D-final
+          path: |
+            Discipline_3D.mp4
+            technical.json
+            motion.json
+            review.jpg
+          retention-days: 3
